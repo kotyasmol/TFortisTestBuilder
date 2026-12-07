@@ -19,35 +19,39 @@ internal static class BranchRecoveryValidation
     {
         if (!IsSuccess(edge) || !graph.Connections.Contains(edge)) return Array.Empty<NodeViewModel>();
         return graph.Nodes.Where(node => node.Output.Any(IsFalse) &&
-            FailureRoutingEnabled(node) && ReachableOnFalse(graph, node, edge.Source.Parent!)).ToArray();
+            FailureRoutingEnabled(node) && ReachableOnFalse(graph.Connections, node, edge.Source.Parent!)).ToArray();
     }
 
-    internal static void Validate(GraphWorkspaceViewModel graph)
+    internal static void Validate(GraphWorkspaceViewModel graph) => Validate(graph.Nodes, graph.Connections);
+
+    internal static void Validate(IEnumerable<NodeViewModel> nodes, IEnumerable<ConnectionViewModel> connections)
     {
-        foreach (var edge in graph.Connections.Where(c => c.RecoversFailureOf != null))
+        foreach (var edge in connections.Where(c => c.RecoversFailureOf != null))
         {
             var source = edge.RecoversFailureOf!;
-            if (!graph.Nodes.Contains(source) || !graph.Nodes.Contains(edge.Source.Parent!) || !graph.Nodes.Contains(edge.Target.Parent!))
+            if (!nodes.Contains(source) || !nodes.Contains(edge.Source.Parent!) || !nodes.Contains(edge.Target.Parent!))
                 throw new InvalidOperationException("Связь устранения ошибки должна ссылаться на ноды этого же графа.");
+            // Until replacement, the old node only exposes the connectors found in the profile.
+            if (source is LegacyNodeViewModel || edge.Source.Parent is LegacyNodeViewModel) continue;
             if (!IsSuccess(edge))
                 throw new InvalidOperationException("Устранение ошибки задаётся на успешном выходе проверяющей ноды, у которой есть выход ошибки.");
             if (!FailureRoutingEnabled(source))
                 throw new InvalidOperationException($"Нода «{source.DisplayTitle}»: включите остановку при ошибке, чтобы выполнялся выход False, а не продолжение по True.");
-            if (!ReachableOnFalse(graph, source, edge.Source.Parent!))
+            if (!ReachableOnFalse(connections, source, edge.Source.Parent!))
                 throw new InvalidOperationException($"Подтверждающая проверка должна быть достижима по ветке False ноды «{source.DisplayTitle}».");
         }
     }
 
-    private static bool ReachableOnFalse(GraphWorkspaceViewModel graph, NodeViewModel source, NodeViewModel target)
+    private static bool ReachableOnFalse(IEnumerable<ConnectionViewModel> connections, NodeViewModel source, NodeViewModel target)
     {
         var seen = new HashSet<NodeViewModel>();
-        var pending = new Queue<NodeViewModel>(graph.Connections.Where(c => c.Source.Parent == source && IsFalse(c.Source))
+        var pending = new Queue<NodeViewModel>(connections.Where(c => c.Source.Parent == source && IsFalse(c.Source))
             .Select(c => c.Target.Parent).OfType<NodeViewModel>());
         while (pending.TryDequeue(out var node))
         {
             if (!seen.Add(node)) continue;
             if (node == target) return true;
-            foreach (var next in graph.Connections.Where(c => c.Source.Parent == node).Select(c => c.Target.Parent).OfType<NodeViewModel>()) pending.Enqueue(next);
+            foreach (var next in connections.Where(c => c.Source.Parent == node).Select(c => c.Target.Parent).OfType<NodeViewModel>()) pending.Enqueue(next);
         }
         return false;
     }

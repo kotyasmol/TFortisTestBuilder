@@ -31,6 +31,10 @@ namespace TestBuilder.Services
             target.Scheme == server.Scheme && target.Port == server.Port &&
             string.Equals(target.IdnHost, server.IdnHost, StringComparison.OrdinalIgnoreCase);
 
+        internal static bool IsSerialNumberQueryEndpoint(Uri target) =>
+            target.AbsolutePath == "/" &&
+            Array.IndexOf(target.Query.TrimStart('?').Split('&'), "getSerialNum=1") >= 0;
+
         public static bool IsPlaceholder(string serverBaseUrl)
         {
             var token = ExtractHostToken(serverBaseUrl);

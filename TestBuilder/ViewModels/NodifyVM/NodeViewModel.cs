@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TestBuilder.Domain.Modbus.Models;
 using TestBuilder.Services;
+using TestBuilder.Services.Graph;
 using TestBuilder.ViewModels.StepVM;
 
 namespace TestBuilder.ViewModels.NodifyVM
@@ -65,40 +66,30 @@ namespace TestBuilder.ViewModels.NodifyVM
         [ObservableProperty] private bool isExecuting;
         [ObservableProperty] private bool hasExecutionError;
         [ObservableProperty] private bool hasExecutionSucceeded;
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings))]
+        private bool requiresMigrationSettings;
+        [ObservableProperty] private bool hasMigrationInBody;
+        public string MigrationSettingsMessage => NodeMigrations.MissingSettings(this);
+        public bool HasMissingMigrationSettings => MigrationSettingsMessage.Length > 0;
         private NodeColorOption selectedColor = ColorOptions[0];
         private bool _customColor;
         private bool _failureHandling;
-        private int _descendantReviews;
-        [ObservableProperty]
-        private TestBuilder.Models.NodeModelReview? modelReview;
-        public bool HasDirectModelReview => ModelReview != null;
-        public bool HasModelReview => HasDirectModelReview || _descendantReviews > 0;
-        public string ModelReviewText => ModelReview is { } review
-            ? $"Для «{review.ModelName}»:\n{review.Message}" + (_descendantReviews > 0 ? $"\nТакже проверьте вложенные шаги ({_descendantReviews})." : "")
-            : _descendantReviews > 0 ? $"Внутри есть шаги для проверки после смены модели ({_descendantReviews}). Откройте тело ноды." : "";
-        public string ColorHint => HasModelReview ? ModelReviewText :
-            _failureHandling ? "Обработка ошибки" : "Цвет ноды";
-        public bool CanConfirmModelReview => HasModelReview;
-        public string ConfirmModelReviewCaption => this is SubtestNodeViewModel ? "Подтест проверен для этой модели" :
-            this is ICompositeNodeViewModel ? "Цикл проверен для этой модели" : "Нода проверена для этой модели";
+        public string ColorHint => _failureHandling ? "Обработка ошибки" : "Цвет ноды";
         public bool IsFailureHandling => _failureHandling;
-        internal Action<NodeViewModel>? ConfirmReviewRequested { get; set; }
-        [RelayCommand]
-        private void AcknowledgeModelReview() => ConfirmReviewRequested?.Invoke(this);
 
-        partial void OnModelReviewChanged(TestBuilder.Models.NodeModelReview? value) => NotifyPresentation();
-        internal void SetPresentation(bool failureHandling, int descendantReviews)
+        internal void SetFailureHandling(bool failureHandling)
         {
-            if (_failureHandling == failureHandling && _descendantReviews == descendantReviews) return;
+            if (_failureHandling == failureHandling) return;
             _failureHandling = failureHandling;
-            _descendantReviews = descendantReviews;
-            NotifyPresentation();
+            OnPropertyChanged(nameof(IsFailureHandling));
+            OnPropertyChanged(nameof(ColorHint));
+            NotifyColors();
         }
-        private void NotifyPresentation()
+        private void NotifyColors()
         {
-            foreach (var name in new[] { nameof(HasDirectModelReview), nameof(HasModelReview), nameof(ModelReviewText),
-                nameof(ColorHint), nameof(CanConfirmModelReview), nameof(IsFailureHandling), nameof(NodeColorBrush), nameof(NodeHeaderTextBrush) })
-                OnPropertyChanged(name);
+            OnPropertyChanged(nameof(NodeColorBrush));
+            OnPropertyChanged(nameof(NodeHeaderTextBrush));
         }
 
         public ObservableCollection<ConnectorViewModel> Input { get; } = new();
@@ -142,7 +133,7 @@ namespace TestBuilder.ViewModels.NodifyVM
                 if (selectedColor == option && _customColor == value.IsCustom) return;
                 selectedColor = option; _customColor = value.IsCustom;
                 OnPropertyChanged(nameof(ColorSelection)); OnPropertyChanged(nameof(SelectedColor));
-                OnPropertyChanged(nameof(NodeColor)); NotifyPresentation();
+                OnPropertyChanged(nameof(NodeColor)); NotifyColors();
             }
         }
 
@@ -154,8 +145,7 @@ namespace TestBuilder.ViewModels.NodifyVM
         }
 
         public virtual bool IsInactive => false;
-        private NodeColorOption DisplayColor => HasModelReview ? ColorOptions[3] :
-            _failureHandling ? ColorOptions[5] : _customColor ? selectedColor : ColorOptions[0];
+        private NodeColorOption DisplayColor => _failureHandling ? ColorOptions[5] : _customColor ? selectedColor : ColorOptions[0];
         public IBrush NodeColorBrush => IsInactive ? Brushes.Gray : DisplayColor.Brush;
         public IBrush NodeHeaderTextBrush => IsInactive ? InactiveHeaderTextBrush : DisplayColor.HeaderTextBrush;
 

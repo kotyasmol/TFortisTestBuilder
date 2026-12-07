@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using TestBuilder.Domain.Modbus;
 using TestBuilder.Domain.Steps;
 using TestBuilder.Serialization;
@@ -20,7 +21,8 @@ public class RemovedNodeSerializationTests
             "Poll Register", "Опрос регистра",
             "Get UPS Status", "GET_UPS_STATUS", "Получить UPS статус",
             "Get UPS Voltage", "GET_UPS_VOLTAGE", "Получить UPS напряжение",
-            "Get IRP Status", "GET_IRP_STATUS", "Получить IRP статус"
+            "Get IRP Status", "GET_IRP_STATUS", "Получить IRP статус",
+            "Check IO-2 Sensors and Relay", "CHECK_IO2_SENSORS_AND_RELAY"
         ];
         foreach (var type in types)
             foreach (var legacyField in new[] { false, true })
@@ -29,19 +31,26 @@ public class RemovedNodeSerializationTests
 
     [Theory]
     [MemberData(nameof(RemovedTypes))]
-    public void RemovedTypesAndAliasesAreRejectedWithoutReplacingOpenGraph(string type, bool legacyField)
+    public void RemovedTypesAndAliasesOpenAndKeepTheirOriginalType(string type, bool legacyField)
     {
         var node = new NodeDto { Id = "removed" };
         if (legacyField) node.NodeType = type;
         else node.Type = type;
 
-        AssertRejectedPreservingGraph(new GraphDto { Nodes = [node] }, type);
+        using var modbus = new ModbusService();
+        using var vm = new TestViewModel(modbus, new SlaveManager(modbus));
+        GraphSerializer.Deserialize(JsonSerializer.Serialize(new GraphDto { Nodes = [node] }), vm);
+        var old = Assert.IsType<LegacyNodeViewModel>(Assert.Single(vm.Nodes));
+        Assert.Equal(type, old.Title);
+        Assert.NotEmpty(old.Changes);
+        var saved = JsonNode.Parse(GraphSerializer.Serialize(vm, "Проверка"))!["nodes"]![0]!;
+        Assert.Equal(type, saved[legacyField ? "NodeType" : "type"]!.GetValue<string>());
     }
 
     [Theory]
     [InlineData("body")]
     [InlineData("bodyGraph")]
-    public void RemovedNodesAreRejectedInsideDisabledCleanupAndNestedLoop(string bodyField)
+    public void RemovedNodesOpenInsideDisabledCleanupAndNestedLoop(string bodyField)
     {
         var body = new GraphDto { Nodes = [new NodeDto { Id = "old", Type = "Poll Register" }] };
         var loop = new NodeDto { Id = "loop", Type = "For Slaves", Body = body };
@@ -50,7 +59,16 @@ public class RemovedNodeSerializationTests
         if (bodyField == "body") subtest.Body = nested;
         else subtest.BodyGraph = nested;
 
-        AssertRejectedPreservingGraph(new GraphDto { Nodes = [subtest] }, "Poll Register");
+        using var modbus = new ModbusService();
+        using var vm = new TestViewModel(modbus, new SlaveManager(modbus));
+        GraphSerializer.Deserialize(JsonSerializer.Serialize(new GraphDto { Nodes = [subtest] }), vm);
+        var cleanup = Assert.Single(vm.Nodes.OfType<SubtestNodeViewModel>());
+        var restoredLoop = Assert.Single(cleanup.BodyGraph.Nodes.OfType<ForEachSlaveNodeViewModel>());
+        var old = Assert.Single(restoredLoop.BodyGraph.Nodes.OfType<LegacyNodeViewModel>());
+        Assert.Equal("Poll Register", old.Title);
+        Assert.False(old.CanMigrate);
+        Assert.True(cleanup.HasMigrationInBody);
+        Assert.True(restoredLoop.HasMigrationInBody);
     }
 
     [Theory]
@@ -58,12 +76,18 @@ public class RemovedNodeSerializationTests
     [InlineData("GetUpsVoltage", "WAIT_VARIABLE_UNTIL")]
     [InlineData("GetIrpStatus", "Ожидание переменной")]
     [InlineData(" getirpstatus ", "Wait Variable Until")]
-    public void RemovedPollActionsAreRejectedWithHttpGetMigrationHint(string pollAction, string type)
+    public void RemovedPollActionsOpenWithHttpGetMigrationHint(string pollAction, string type)
     {
         var body = new GraphDto { Nodes = [new NodeDto { Id = "wait", Type = type, PollAction = pollAction }] };
         var profile = new GraphDto { Nodes = [new NodeDto { Id = "subtest", Type = "Subtest", BodyGraph = body }] };
 
-        AssertRejectedPreservingGraph(profile, "HttpGet");
+        using var modbus = new ModbusService();
+        using var vm = new TestViewModel(modbus, new SlaveManager(modbus));
+        GraphSerializer.Deserialize(JsonSerializer.Serialize(profile), vm);
+        var subtest = Assert.Single(vm.Nodes.OfType<SubtestNodeViewModel>());
+        var old = Assert.Single(subtest.BodyGraph.Nodes.OfType<LegacyNodeViewModel>());
+        Assert.Contains("HTTP GET", old.Changes);
+        Assert.True(old.CanMigrate);
     }
 
     [Fact]
@@ -101,22 +125,150 @@ public class RemovedNodeSerializationTests
             Assert.DoesNotContain((string)data[0], remainingTypes);
     }
 
-    private static void AssertRejectedPreservingGraph(GraphDto profile, string expectedMessage)
+    [Fact]
+    public void ReplacingLegacyEqualityKeepsIdentityPositionAndLinksAndCanBeUndone()
+    {
+        using var modbus = new ModbusService();
+        using var vm = new TestViewModel(modbus, new SlaveManager(modbus)) { IsOperatorView = false };
+        const string profile = """
+            {"nodes":[{"id":"s","type":"Start"},{"id":"check-old","type":"Check Register Equality","slaveId":7,
+            "address":12,"expectedValue":0,"liveRead":true,"x":150,"y":70,"customName":"Контроль"},
+            {"id":"e","type":"End"}],"connections":[{"sourceNodeId":"s","sourceConnector":"Выход",
+            "targetNodeId":"check-old","targetConnector":"Вход","vendorLink":42},
+            {"sourceNodeId":"check-old","sourceConnector":"True","targetNodeId":"e","targetConnector":"Вход"}]}
+            """;
+        GraphSerializer.Deserialize(profile, vm);
+        var before = GraphSerializer.Serialize(vm, "Проверка");
+        var obsolete = Assert.Single(vm.Nodes.OfType<LegacyNodeViewModel>());
+        using var compiler = new GraphCompiler(modbus, NullLogger.Instance);
+        Assert.Contains("обновите ноду", Assert.Throws<InvalidOperationException>(() => compiler.Compile(vm.RootGraph)).Message);
+
+        vm.MigrateLegacyNodeCommand.Execute(obsolete);
+        var replacement = Assert.Single(vm.Nodes.OfType<CheckRegisterRangeNodeViewModel>());
+        Assert.Equal((byte)7, replacement.SlaveId);
+        Assert.Equal((ushort)12, replacement.Address);
+        Assert.Equal(0, replacement.Min);
+        Assert.Equal(0, replacement.Max);
+        Assert.True(replacement.LiveRead);
+        Assert.Equal("Контроль", replacement.DisplayTitle);
+        Assert.Equal(obsolete.Location, replacement.Location);
+        Assert.Same(replacement, vm.Connections[0].Target.Parent);
+        Assert.Same(replacement, vm.Connections[1].Source.Parent);
+        var saved = GraphSerializer.Serialize(vm, "Проверка");
+        Assert.Contains("\"id\": \"check-old\"", saved);
+        Assert.Contains("\"vendorLink\": 42", saved);
+        Assert.NotNull(compiler.Compile(vm.RootGraph).StartNode);
+
+        vm.UndoCommand.Execute(null);
+        Assert.Equal(before, GraphSerializer.Serialize(vm, "Проверка"));
+        vm.RedoCommand.Execute(null);
+        Assert.Equal(saved, GraphSerializer.Serialize(vm, "Проверка"));
+    }
+
+    [Fact]
+    public void HttpMigrationKeepsMissingSettingsBlankAndBlocksExecutionAcrossSave()
+    {
+        using var modbus = new ModbusService();
+        using var vm = new TestViewModel(modbus, new SlaveManager(modbus)) { IsOperatorView = false };
+        GraphSerializer.Deserialize("""
+            {"nodes":[{"id":"up","type":"Get UPS Voltage","baseUrl":"http://192.168.10.77","timeoutMs":720,
+            "outputVariableName":"Dut.battery","failOnError":false}]}
+            """, vm);
+        vm.MigrateLegacyNodeCommand.Execute(Assert.Single(vm.Nodes.OfType<LegacyNodeViewModel>()));
+        var read = Assert.Single(vm.Nodes.OfType<ReadHttpVariableNodeViewModel>());
+        Assert.Equal("http://192.168.10.77", read.BaseUrl);
+        Assert.Equal("Dut.battery", read.OutputVariableName);
+        Assert.Equal(HttpResponseValueType.Number, read.ResponseType);
+        Assert.Equal(720, read.TimeoutMs);
+        Assert.False(read.FailOnError);
+        Assert.Empty(read.Endpoint);
+        Assert.Contains("путь запроса", read.MigrationSettingsMessage);
+
+        GraphSerializer.Deserialize(GraphSerializer.Serialize(vm, "Проверка"), vm);
+        read = Assert.Single(vm.Nodes.OfType<ReadHttpVariableNodeViewModel>());
+        using var compiler = new GraphCompiler(modbus, NullLogger.Instance);
+        Assert.Contains("путь запроса", Assert.Throws<InvalidOperationException>(() =>
+            compiler.Compile(vm.RootGraph, read, singleNode: true)).Message);
+        read.Endpoint = "/battery";
+        Assert.False(read.HasMissingMigrationSettings);
+        Assert.DoesNotContain("Migration Draft", GraphSerializer.Serialize(vm, "Проверка"));
+        Assert.NotNull(compiler.Compile(vm.RootGraph, read, singleNode: true).StartNode);
+    }
+
+    [Fact]
+    public void UnknownVersionKeepsItsSettingsAndConnectorNames()
     {
         using var modbus = new ModbusService();
         using var vm = new TestViewModel(modbus, new SlaveManager(modbus));
-        var subtest = new SubtestNodeViewModel { Name = "Открытый подтест" };
-        vm.RootGraph.Nodes.Add(subtest);
-        vm.RootGraph.DeviceModel = "Текущая модель";
-        vm.RootGraph.ConfigurationName = "Текущая конфигурация";
-        var before = GraphSerializer.Serialize(vm, "Открытый профиль");
+        const string profile = """
+            {"nodes":[{"id":"s","type":"Start"},{"id":"u","type":"Future Node (v9)","options":{"samples":[1,2]}},
+            {"id":"e","type":"End"}],"connections":[{"sourceNodeId":"s","sourceConnector":"Выход","targetNodeId":"u","targetConnector":"Custom input"},
+            {"sourceNodeId":"u","sourceConnector":"Custom result","targetNodeId":"e","targetConnector":"Вход"}]}
+            """;
+        GraphSerializer.Deserialize(profile, vm);
+        var node = Assert.Single(vm.Nodes.OfType<LegacyNodeViewModel>());
+        Assert.False(node.CanMigrate);
+        Assert.Equal("Custom input", Assert.Single(node.Input).Title);
+        Assert.Equal("Custom result", Assert.Single(node.Output).Title);
+        var saved = JsonNode.Parse(GraphSerializer.Serialize(vm, "Проверка"))!;
+        Assert.Equal(2, saved["nodes"]![1]!["options"]!["samples"]![1]!.GetValue<int>());
+        Assert.Equal("Custom result", saved["connections"]![1]!["sourceConnector"]!.GetValue<string>());
+    }
 
-        var error = Assert.Throws<InvalidOperationException>(() =>
-            GraphSerializer.Deserialize(JsonSerializer.Serialize(profile), vm));
+    [Fact]
+    public void IncompatibleNodeFieldsKeepTheirOriginalValuesAfterSaving()
+    {
+        using var modbus = new ModbusService();
+        using var vm = new TestViewModel(modbus, new SlaveManager(modbus));
+        GraphSerializer.Deserialize("""
+            {"nodes":[{"id":"u","type":"","NodeType":"Delay (v9)","milliseconds":{"seconds":2},
+            "customName":"Задержка с новым форматом","extra":[1,2],"x":90,"y":110}],"connections":[]}
+            """, vm);
+        var old = Assert.IsType<LegacyNodeViewModel>(Assert.Single(vm.Nodes));
+        Assert.Equal("Delay (v9)", old.Title);
+        Assert.Equal("Задержка с новым форматом", old.DisplayTitle);
+        Assert.False(old.CanMigrate);
+        Assert.Contains("\"seconds\": 2", old.OriginalParameters);
+        var saved = GraphSerializer.Serialize(vm, "Проверка");
+        GraphSerializer.Deserialize(saved, vm);
+        old = Assert.IsType<LegacyNodeViewModel>(Assert.Single(vm.Nodes));
+        Assert.Equal("Delay (v9)", old.Title);
+        Assert.Equal(90, old.Location.X);
+        Assert.Equal(110, old.Location.Y);
+        var raw = JsonNode.Parse(old.OriginalParameters)!;
+        Assert.Equal(2, raw["milliseconds"]!["seconds"]!.GetValue<int>());
+        Assert.Equal(2, raw["extra"]![1]!.GetValue<int>());
+    }
 
-        Assert.Contains(expectedMessage, error.Message);
-        Assert.Contains("Обновите", error.Message);
-        Assert.Same(subtest, Assert.Single(vm.RootGraph.Nodes));
-        Assert.Equal(before, GraphSerializer.Serialize(vm, "Открытый профиль"));
+    [Fact]
+    public void OpensAnArchivedProfileWithLegacyHttpPolling()
+    {
+        using var modbus = new ModbusService();
+        using var vm = new TestViewModel(modbus, new SlaveManager(modbus));
+        var path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../docs/PSW_UPS_Box_8x2Pro_full_algorithm.json"));
+        GraphSerializer.Deserialize(File.ReadAllText(path), vm);
+        var legacy = TestBuilder.Services.Graph.ProfileModelAdaptation.All(vm.RootGraph).OfType<LegacyNodeViewModel>().ToArray();
+        Assert.Contains(legacy, n => n.Title == "Wait Variable Until" && n.CanMigrate);
+    }
+
+    [Fact]
+    public void MigrationPreservesARecoveryLinkAndItsOriginalFailureSource()
+    {
+        using var modbus = new ModbusService();
+        using var vm = new TestViewModel(modbus, new SlaveManager(modbus)) { IsOperatorView = false };
+        const string profile = """
+            {"nodes":[{"id":"s","type":"Start"},{"id":"failed","type":"Check Variable Equality"},
+            {"id":"old","type":"Get UPS Status","baseUrl":"http://192.168.10.77","endpoint":"/ups","outputVariableName":"Ups"},
+            {"id":"e","type":"End"}],"connections":[{"sourceNodeId":"s","sourceConnector":"Выход","targetNodeId":"failed","targetConnector":"In"},
+            {"sourceNodeId":"failed","sourceConnector":"False","targetNodeId":"old","targetConnector":"In"},
+            {"sourceNodeId":"failed","sourceConnector":"True","targetNodeId":"e","targetConnector":"Вход"},
+            {"sourceNodeId":"old","sourceConnector":"True","targetNodeId":"e","targetConnector":"Вход","recoversFailureOf":"failed"}]}
+            """;
+        GraphSerializer.Deserialize(profile, vm);
+        vm.MigrateLegacyNodeCommand.Execute(Assert.Single(vm.Nodes.OfType<LegacyNodeViewModel>()));
+        var replacement = Assert.Single(vm.Nodes.OfType<ReadHttpVariableNodeViewModel>());
+        var recovery = Assert.Single(vm.Connections.Where(edge => edge.RecoversFailureOf != null));
+        Assert.Same(replacement.TrueOut, recovery.Source);
+        Assert.Same(Assert.Single(vm.Nodes.OfType<CheckVariableEqualityNodeViewModel>()), recovery.RecoversFailureOf);
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using TestBuilder.Domain.Execution;
@@ -83,7 +84,7 @@ public class ModbusWriteStepTests
     public async Task ExecuteAsync_WhenVerificationDisabled_DoesNotReadBackRegister()
     {
         var modbus = new FakeModbusService();
-        var step = new ModbusWriteStep(modbus, NullLogger.Instance, 1, 100, 42);
+        var step = new ModbusWriteStep(modbus, NullLogger.Instance, 1, 100, 42, verifyDelayMs: 10000);
 
         var result = await step.ExecuteAsync(CreateContext(), CancellationToken.None);
 
@@ -106,6 +107,30 @@ public class ModbusWriteStepTests
         Assert.Equal(StepResult.True, result);
         Assert.Equal(1, modbus.WriteCount);
         Assert.Equal(3, modbus.ReadCount);
+    }
+
+    [Fact]
+    public async Task VerificationDelayRunsAfterWritingAndBeforeFirstRead()
+    {
+        const int delayMs = 120;
+        var writtenAt = 0L;
+        var elapsedBeforeRead = TimeSpan.Zero;
+        var modbus = new FakeModbusService
+        {
+            OnWrite = () => writtenAt = Stopwatch.GetTimestamp(),
+            ReadValue = () =>
+            {
+                elapsedBeforeRead = Stopwatch.GetElapsedTime(writtenAt);
+                return [42];
+            }
+        };
+        var step = new ModbusWriteStep(modbus, NullLogger.Instance, 1, 100, 42,
+            verifyWrite: true, verifyDelayMs: delayMs);
+
+        Assert.Equal(StepResult.True, await step.ExecuteAsync(CreateContext(), CancellationToken.None));
+        Assert.Equal(1, modbus.WriteCount);
+        Assert.Equal(1, modbus.ReadCount);
+        Assert.True(elapsedBeforeRead >= TimeSpan.FromMilliseconds(delayMs - 5), elapsedBeforeRead.ToString());
     }
 
     [Fact]
@@ -234,6 +259,7 @@ public class ModbusWriteStepTests
 
         public int ReadCount { get; private set; }
         public int WriteCount { get; private set; }
+        public Action? OnWrite { get; init; }
         public Func<ushort[]>? ReadValue { get; init; }
 
         public void EnqueueRead(ushort value)
@@ -277,6 +303,7 @@ public class ModbusWriteStepTests
             CancellationToken cancellationToken = default)
         {
             WriteCount++;
+            OnWrite?.Invoke();
             return Task.FromResult(true);
         }
 

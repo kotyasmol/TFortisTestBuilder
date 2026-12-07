@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Avalonia.Media;
 using TestBuilder.Domain.Execution;
 using TestBuilder.Domain.Modbus;
@@ -67,7 +68,6 @@ public class ProfileModelAdaptationTests
         vm.SelectedEquipmentModel = vm.EquipmentModels.Single(m => m.Id == "psw-plus-box-8x2pro");
         Assert.Equal("PSW+Box 8x2Pro", vm.RootGraph.DeviceModel);
         Assert.True(vm.RootGraph.UseCatalogSerials);
-        Assert.True(vm.HasModelReview);
         Assert.All(Nodes(vm).OfType<GetSerialNumberFromServerNodeViewModel>(), n =>
         {
             Assert.Equal("PSW+Box 8x2Pro", n.DeviceType);
@@ -77,17 +77,13 @@ public class ProfileModelAdaptationTests
         Assert.Equal(3300001, range.Min); Assert.Equal(3365535, range.Max);
         var mac = Assert.Single(Nodes(vm).OfType<BuildMacFromSerialNodeViewModel>());
         Assert.Equal(3300000, mac.SerialOffset); Assert.Equal("C0:11:A6:21", mac.MacPrefix);
-        Assert.Null(mac.ModelReview); // Known catalog identity is already bound.
         Assert.Equal("PSW+Box 8x2Pro", Assert.Single(Nodes(vm).OfType<SetProMacNodeViewModel>()).BoardVersion);
         Assert.Equal(layout, Geometry(vm.RootGraph));
         Assert.Equal(hardware, JsonSerializer.Serialize(vm.RootGraph.Hardware));
         Assert.Equal(traffic, Nodes(vm).OfType<RunDataTestNodeViewModel>().Select(n => n.PortsText));
         Assert.Equal(selftest, Nodes(vm).OfType<SelfTestCheckNodeViewModel>().Select(n => (n.Url, n.ValidationRules)));
-        Assert.All(Nodes(vm).OfType<SelfTestCheckNodeViewModel>(), n => Assert.NotNull(n.ModelReview));
-        Assert.All(Nodes(vm).OfType<RunDataTestNodeViewModel>(), n => Assert.NotNull(n.ModelReview));
         Assert.All(Nodes(vm).OfType<PrintLabelNodeViewModel>(), n =>
         {
-            Assert.NotNull(n.ModelReview);
             Assert.Null(n.LabelTemplate); // Global layout remains dynamic.
             Assert.False(n.UseLastTestLabel); Assert.False(n.UseManualSerialNumber);
         });
@@ -95,11 +91,11 @@ public class ProfileModelAdaptationTests
         Assert.NotNull(compiler.Compile(vm.RootGraph)); // Including the original parallel boot/heater fork.
         var adapted = Save(vm);
         vm.UndoCommand.Execute(null);
-        Assert.Equal(original, Save(vm)); Assert.False(vm.HasModelReview);
+        Assert.Equal(original, Save(vm));
         vm.RedoCommand.Execute(null);
-        Assert.Equal(adapted, Save(vm)); Assert.True(vm.HasModelReview);
+        Assert.Equal(adapted, Save(vm));
         GraphSerializer.Deserialize(adapted, vm);
-        Assert.Equal(adapted, Save(vm)); Assert.True(vm.HasModelReview);
+        Assert.Equal(adapted, Save(vm));
     }
 
     [Theory]
@@ -107,6 +103,7 @@ public class ProfileModelAdaptationTests
     [InlineData("psw-2g8f-plus-box", 2600579, "C0:11:A6:1A:02:43", "02600579")]
     public async Task RetargetedLabelsUseTheNewModelSerialMacAndBarcode(string id, int serial, string mac, string barcode)
     {
+        using var profiles = new ProfileCopyTests.ProfileFolder();
         using var bus = new ModbusService();
         using var vm = new TestViewModel(bus, new SlaveManager(bus)) { IsOperatorView = false };
         GraphSerializer.Deserialize(File.ReadAllText(TestProfilePaths.Find(Pro)), vm);
@@ -149,47 +146,11 @@ public class ProfileModelAdaptationTests
         Assert.Contains(Nodes(vm).OfType<SelfTestCheckNodeViewModel>(), n => n.Psw2G6FHardwareChecks);
         vm.SelectedEquipmentModel = vm.EquipmentModels.Single(m => m.Id == "psw-2g8f-plus-box");
         Assert.All(Nodes(vm).OfType<SelfTestCheckNodeViewModel>(), n => Assert.False(n.Psw2G6FHardwareChecks));
-        Assert.Contains(Nodes(vm).Select(n => n.ModelReview?.Message ?? ""), text => text.Contains("Скрытые проверки"));
         vm.UndoCommand.Execute(null); Assert.Equal(before, Save(vm));
     }
 
     [Fact]
-    public void ReviewCanBeConfirmedPerStagePersistsAndDoesNotInvalidatePreparation()
-    {
-        using var bus = new ModbusService();
-        using var vm = new TestViewModel(bus, new SlaveManager(bus)) { IsOperatorView = false };
-        var stage = new SubtestNodeViewModel();
-        var child = new DelayNodeViewModel { ModelReview = new("m", "Модель", "Проверьте время") };
-        stage.BodyGraph.Nodes.Add(child); vm.Nodes.Add(stage);
-        Assert.True(stage.HasModelReview); Assert.True(vm.HasModelReview);
-        var before = Save(vm); var key = FirstRunProfileKey.Create(null, before);
-        stage.AcknowledgeModelReviewCommand.Execute(null);
-        Assert.Null(child.ModelReview); Assert.False(stage.HasModelReview); Assert.False(vm.HasModelReview);
-        Assert.Equal(key, FirstRunProfileKey.Create(null, Save(vm)));
-        vm.UndoCommand.Execute(null); Assert.Equal(before, Save(vm));
-        vm.RedoCommand.Execute(null); Assert.False(vm.HasModelReview);
-        GraphSerializer.Deserialize(Save(vm), vm); Assert.False(vm.HasModelReview);
-    }
-
-    [Fact]
-    public void CopyKeepsReviewMetadataAndChangingBackToAnotherModelReplacesTheReviewTarget()
-    {
-        using var bus = new ModbusService();
-        using var source = new TestViewModel(bus, new SlaveManager(bus)) { IsOperatorView = false };
-        GraphSerializer.Deserialize(File.ReadAllText(TestProfilePaths.Find(Pro)), source);
-        var bytes = Save(source);
-        using var copy = new TestViewModel(bus, new SlaveManager(bus)) { IsOperatorView = false };
-        GraphSerializer.Deserialize(bytes, copy);
-        copy.SelectedEquipmentModel = copy.EquipmentModels.Single(m => m.Id == "psw-plus-box-8x2pro");
-        Assert.Equal(bytes, Save(source));
-        GraphSerializer.Deserialize(Save(copy), copy);
-        Assert.True(copy.HasModelReview);
-        copy.SelectedEquipmentModel = copy.EquipmentModels.Single(m => m.Id == "psw-ups-box-8x2pro");
-        Assert.All(Nodes(copy).Where(n => n.ModelReview != null), n => Assert.Equal("psw-ups-box-8x2pro", n.ModelReview!.ModelId));
-    }
-
-    [Fact]
-    public void FailurePathsAreRedNormalAndSharedJoinAreBlueAndReviewIsYellow()
+    public void FailurePathsAreRedAndNormalAndSharedJoinAreBlue()
     {
         using var bus = new ModbusService();
         using var vm = new TestViewModel(bus, new SlaveManager(bus)) { IsOperatorView = false };
@@ -205,9 +166,6 @@ public class ProfileModelAdaptationTests
         Color Is(NodeViewModel n) => ((ISolidColorBrush)n.NodeColorBrush).Color;
         Assert.Equal(Color.Parse("#38BDF8"), Is(check)); Assert.Equal(Is(check), Is(end));
         Assert.Equal(Color.Parse("#EF4444"), Is(error)); Assert.Equal(Is(error), Is(off));
-        error.ModelReview = new("m", "Модель", "Проверьте паузу");
-        Assert.Equal(Color.Parse("#EAB308"), Is(error));
-        error.AcknowledgeModelReviewCommand.Execute(null); Assert.Equal(Color.Parse("#EF4444"), Is(error));
         GraphSerializer.Deserialize("""{"nodes":[{"id":"0","type":"Delay","color":"purple"}],"connections":[]}""", vm);
         Assert.Equal("purple", vm.Nodes[0].NodeColor); Assert.Equal(Color.Parse("#38BDF8"), Is(vm.Nodes[0]));
         vm.Nodes[0].SelectColorCommand.Execute("green"); Assert.Equal(Color.Parse("#22C55E"), Is(vm.Nodes[0]));
@@ -232,14 +190,11 @@ public class ProfileModelAdaptationTests
         Assert.Equal("Board", vm.RootGraph.ProductKind);
         Assert.Equal(RtlTestReport.Endpoint, onReport.Endpoint);
         Assert.False(offPrint.UseLastTestLabel); Assert.False(offPrint.UseQtProZplFormat);
-        Assert.NotNull(offPrint.ModelReview);
         Assert.All(Nodes(vm).OfType<BuildMacFromSerialNodeViewModel>(), n =>
         {
-            Assert.Equal(0, n.SerialOffset); Assert.Empty(n.MacPrefix); Assert.NotNull(n.ModelReview);
+            Assert.Equal(0, n.SerialOffset); Assert.Empty(n.MacPrefix);
         });
         Assert.All(Nodes(vm).OfType<PrintLabelNodeViewModel>(), n => Assert.False(n.UseQtProZplFormat));
-        if (id == "rtl-poe")
-            Assert.All(Nodes(vm).OfType<GetSerialNumberFromServerNodeViewModel>(), n => Assert.Contains("ответа на отчёт", n.ModelReview!.Message));
         vm.UndoCommand.Execute(null); Assert.Equal(original, Save(vm));
     }
 
@@ -254,7 +209,7 @@ public class ProfileModelAdaptationTests
         serial.UseFixedSerialNumber = true; serial.FixedSerialNumber = 3200999;
         vm.EquipmentModels.Add(model); vm.SelectedEquipmentModel = model;
         Assert.Empty(serial.DeviceType); Assert.False(serial.UseFixedSerialNumber); Assert.Equal(0, serial.FixedSerialNumber);
-        Assert.NotNull(serial.ModelReview); Assert.True(vm.UseCatalogSerials);
+        Assert.True(vm.UseCatalogSerials);
         var print = Nodes(vm).OfType<PrintLabelNodeViewModel>().First();
         var context = new TestContext(new RegisterState()) { ProductionModel = model, DeviceModel = model.Name };
         context.SetVariable("SerialNumber", 3200999); context.SetVariable("Dut.default_mac", "C0:11:A6:20:03:E7");
@@ -264,13 +219,45 @@ public class ProfileModelAdaptationTests
     }
 
     [Fact]
-    public void UnknownReviewMetadataSurvivesRoundTrip()
+    public async Task LegacyNodeMetadataIsDiscardedOnSaveCopyExportAndImport()
     {
+        using var profiles = new ProfileCopyTests.ProfileFolder();
         using var bus = new ModbusService();
         using var vm = new TestViewModel(bus, new SlaveManager(bus));
-        GraphSerializer.Deserialize("""{"nodes":[{"id":"0","type":"Delay","modelReview":{"modelId":"new","modelName":"Новая","message":"Проверить","future":{"keep":[1,2]}}}],"connections":[]}""", vm);
-        using var json = JsonDocument.Parse(Save(vm));
-        Assert.Equal(2, json.RootElement.GetProperty("nodes")[0].GetProperty("modelReview").GetProperty("future").GetProperty("keep")[1].GetInt32());
+        var stage = new SubtestNodeViewModel();
+        stage.BodyGraph.Nodes.Add(new DelayNodeViewModel { Milliseconds = 100 });
+        vm.Nodes.Add(stage);
+        var button = new ProfileActionDefinition { Name = "Кнопка" };
+        button.Graph.Nodes.Add(new DelayNodeViewModel { Milliseconds = 200 });
+        button.OffGraph.Nodes.Add(new DelayNodeViewModel { Milliseconds = 300 });
+        vm.RootGraph.QuickActions.Add(button);
+
+        var root = JsonNode.Parse(Save(vm))!.AsObject();
+        var nodes = GraphSerializer.EnumerateProfileNodes(root).ToArray();
+        Assert.True(nodes.Length >= 4);
+        foreach (var node in nodes)
+        {
+            node["ModelReview"] = new JsonObject { ["message"] = "Устаревшее поле" };
+            node["futureNodeData"] = new JsonArray(4, 5);
+        }
+        var original = root.ToJsonString();
+        GraphSerializer.Deserialize(original, vm);
+        AssertClean(Save(vm));
+
+        var profile = new GraphProfile(string.Empty, "Проверка");
+        AssertClean(ProfileFileStorage.WithName(original, profile, "Копия"));
+        AssertClean(GraphSerializer.UpdateSnapshotIdentity(original, profile));
+        AssertClean(ProfilePortableExport.Create(original, EquipmentCatalog.Load(profiles.Path), profile));
+        var imported = await ProfileCatalogImport.PrepareAsync(original, profiles.Path, null);
+        AssertClean(Assert.IsType<ProfileCatalogImport>(imported).Json);
+
+        void AssertClean(string json)
+        {
+            Assert.DoesNotContain("modelReview", json, StringComparison.OrdinalIgnoreCase);
+            var saved = GraphSerializer.EnumerateProfileNodes(JsonNode.Parse(json)!.AsObject()).ToArray();
+            Assert.Equal(nodes.Length, saved.Length);
+            Assert.All(saved, node => Assert.Equal(5, node["futureNodeData"]![1]!.GetValue<int>()));
+        }
     }
 
     sealed class CapturePrinter : IRawLabelPrinter

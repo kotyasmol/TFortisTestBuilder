@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using TestBuilder.Domain.Steps;
@@ -11,13 +10,16 @@ internal static class ProfilePortableExport
     {
         var root = JsonNode.Parse(ProfileCatalogLink.Attach(json, catalog, profile), new JsonNodeOptions { PropertyNameCaseInsensitive = true })!.AsObject();
         root["name"] ??= profile?.Name ?? "Новый профиль";
+        GraphSerializer.RemoveRetiredNodeFields(root);
         var types = LabelTypeStore.LoadFile(AppSettings.Instance.ResolvedGraphsFolder);
         var product = ProfileCatalogLink.Resolve(catalog, root["catalogModel"]?.Deserialize<EquipmentModel>(EquipmentCatalog.JsonOptions),
             root["deviceModelId"]?.GetValue<string>() ?? profile?.DeviceModelId, root["deviceModel"]?.GetValue<string>() ?? profile?.DeviceModel);
-        foreach (var node in Nodes(root))
+        foreach (var node in GraphSerializer.EnumerateProfileNodes(root))
         {
-            var type = node["type"]?.GetValue<string>() ?? node["NodeType"]?.GetValue<string>();
-            if (!(type?.Contains("Print Label") == true || type is "PRINT_LABEL" or "Печать этикетки") || node["useLastTestLabel"]?.GetValue<bool>() == true) continue;
+            var type = GraphSerializer.UnwrapNodeType(node["type"]?.GetValue<string>() ?? node["NodeType"]?.GetValue<string>());
+            if (type is not ("Print Label" or "PRINT_LABEL" or "Печать этикетки" or "Print Label (last test v1)" or
+                "Print Label (layout v1)" or "Print Label (data v1)" or "Print Label (bindings v1)" or "Print Label (type v1)") ||
+                GraphSerializer.PreserveUnreadableNodePayload(node) || node["useLastTestLabel"]?.GetValue<bool>() == true) continue;
             var pro = node["useQtProZplFormat"]?.GetValue<bool>() == true;
             var model = node["labelModel"];
             var id = !pro ? "SerialOnlyEpl" : model == null ? "PswUpsBox8x2Pro"
@@ -38,22 +40,4 @@ internal static class ProfilePortableExport
         return result;
     }
 
-    private static IEnumerable<JsonObject> Nodes(JsonObject graph)
-    {
-        if (graph["nodes"] is JsonArray nodes)
-            foreach (var entry in nodes)
-                if (entry is JsonObject node)
-                {
-                    yield return node;
-                    foreach (var key in new[] { "body", "bodyGraph" })
-                        if (node[key] is JsonObject body)
-                            foreach (var child in Nodes(body)) yield return child;
-                }
-        if (graph["quickActions"] is JsonArray actions)
-            foreach (var entry in actions)
-                if (entry is JsonObject action)
-                    foreach (var key in new[] { "graph", "offGraph" })
-                        if (action[key] is JsonObject body)
-                            foreach (var child in Nodes(body)) yield return child;
-    }
 }

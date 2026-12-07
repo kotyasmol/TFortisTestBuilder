@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using TestBuilder.Domain.Execution;
@@ -93,9 +95,19 @@ namespace TestBuilder.Serialization
         [JsonPropertyName("offGraph")] public GraphDto OffGraph { get; set; } = new();
     }
 
-    public class NodeDto
+    public class NodeDto : IJsonOnDeserialized
     {
+        internal const string RetiredReviewField = "modelReview";
         [JsonExtensionData] public Dictionary<string, JsonElement>? ExtensionData { get; set; }
+        internal NodeDto Copy() => (NodeDto)MemberwiseClone();
+
+        void IJsonOnDeserialized.OnDeserialized()
+        {
+            if (ExtensionData == null) return;
+            foreach (var key in ExtensionData.Keys.ToArray())
+                if (string.Equals(key, RetiredReviewField, StringComparison.OrdinalIgnoreCase))
+                    ExtensionData.Remove(key);
+        }
 
         [JsonPropertyName("id")]
         public string Id { get; set; } = "";
@@ -119,8 +131,6 @@ namespace TestBuilder.Serialization
 
         [JsonPropertyName("useCustomColor"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public bool? UseCustomColor { get; set; }
-        [JsonPropertyName("modelReview"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public TestBuilder.Models.NodeModelReview? ModelReview { get; set; }
 
         [JsonPropertyName("customName")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -218,6 +228,10 @@ namespace TestBuilder.Serialization
         [JsonPropertyName("verifyWrite")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public bool? VerifyWrite { get; set; }
+
+        [JsonPropertyName("verifyDelayMs")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? VerifyDelayMs { get; set; }
 
         // --- Check Register Range ---
         [JsonPropertyName("min")]

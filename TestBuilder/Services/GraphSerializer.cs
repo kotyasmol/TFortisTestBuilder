@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using TestBuilder.Serialization;
 using TestBuilder.Models;
 using TestBuilder.ViewModels;
@@ -14,6 +15,7 @@ using TestBuilder.ViewModels.NodifyVM;
 using TestBuilder.ViewModels.StepVM;
 using TestBuilder.Domain.Execution;
 using TestBuilder.Domain.Steps;
+using TestBuilder.Services.Graph;
 
 namespace TestBuilder.Services
 {
@@ -42,9 +44,26 @@ namespace TestBuilder.Services
             if (fields != null) ExtensionData.Add(item, fields);
         }
 
+        internal static void PreserveNodeIdentity(LegacyNodeViewModel old, NodeViewModel replacement)
+        {
+            if (OriginalNodes.TryGetValue(old, out var original))
+                OriginalNodes.Add(replacement, new OriginalNodeData(original.Id, null, null, null));
+        }
+
+        internal static void PreserveConnectionMetadata(ConnectionViewModel old, ConnectionViewModel replacement) =>
+            SetExtensions(replacement, GetExtensions(old));
+
+        internal static string DescribeLegacyParameters(NodeDto source) =>
+            OpaqueNodePayload(source) is { } raw
+                ? JsonSerializer.Serialize(raw, JsonOptions)
+                : JsonSerializer.Serialize(source, JsonOptions);
+
         private const string FirstRunPrefix = "First Run (v1): ";
         private const string ProfileOpenPrefix = "Profile Open (v2): ";
         private const string BranchRecoveryPrefix = "Branch Recovery (v1): ";
+        private const string MigrationDraftPrefix = "Migration Draft (v1): ";
+        private const string OpaqueNodeType = "Unsupported Node Payload (v1)";
+        private const string OpaquePayloadField = "migrationSource";
         private const string ReadSelftestFieldType = "Read Selftest Field (v1)";
         private const string CaptureRegisterRangeType = "Check Register Range (capture v1)";
         private const string CaptureVariableEqualityType = "Check Variable Equality (capture v1)";
@@ -55,12 +74,12 @@ namespace TestBuilder.Services
         private const string RtlReportType = "Send Test Report (RTL v1)";
         internal const string ReportStartType = "Start (report v1)";
         internal const string CatalogSerialsStartType = "Start (catalog serials v1)";
-        private static string UnwrapNodeType(string? type)
+        internal static string UnwrapNodeType(string? type)
         {
             var value = type ?? "";
             while (true)
             {
-                var prefix = new[] { ProfileOpenPrefix, FirstRunPrefix, BranchRecoveryPrefix }
+                var prefix = new[] { ProfileOpenPrefix, FirstRunPrefix, BranchRecoveryPrefix, MigrationDraftPrefix }
                     .FirstOrDefault(p => value.StartsWith(p, StringComparison.Ordinal));
                 if (prefix == null) return value;
                 value = value[prefix.Length..];
@@ -71,6 +90,8 @@ namespace TestBuilder.Services
         private static string GetNodeType(NodeViewModel node) => node switch
         {
             SerialConsoleNodeViewModel { ConnectOnly: true } => "Serial Console (connect v1)",
+            SerialConsoleNodeViewModel { Mode: SerialConsoleMode.SendOnly } => "Serial Console (send v1)",
+            SerialConsoleNodeViewModel { Mode: SerialConsoleMode.WaitForText } => "Serial Console (wait v1)",
             SerialConsoleNodeViewModel => "Serial Console",
             RunProgramNodeViewModel => "Run Program",
             ParseResponseNodeViewModel => "Parse Response",
@@ -211,24 +232,35 @@ namespace TestBuilder.Services
 
             foreach (var node in graph.Nodes)
             {
+                if (node is LegacyNodeViewModel legacy)
+                {
+                    var preserved = legacy.Source.Copy();
+                    preserved.Id = nodeIds[node];
+                    preserved.X = node.Location.X;
+                    preserved.Y = node.Location.Y;
+                    dto.Nodes.Add(preserved);
+                    continue;
+                }
+
                 OriginalNodes.TryGetValue(node, out var original);
+                var type = GetNodeType(node);
+                if (node.HasMissingMigrationSettings) type = MigrationDraftPrefix + type;
                 var n = new NodeDto
                 {
                     Id = nodeIds[node],
                     ExtensionData = GetExtensions(node),
                     // Older executables reject this alias instead of silently dropping
                     // all but the last branch. It still renders as the ordinary Start.
-                    Type = node.RunOnlyOnFirstRun ? ProfileOpenPrefix + GetNodeType(node) : requiresParallelRuntime && node is StartNodeViewModel ? "Start (parallel v1)"
+                    Type = node.RunOnlyOnFirstRun ? ProfileOpenPrefix + type : requiresParallelRuntime && node is StartNodeViewModel ? "Start (parallel v1)"
                         : requiresParallelRuntime && node is BodyStartNodeViewModel ? "Body Start (parallel v1)"
-                        : GetNodeType(node),
+                        : type,
                     X = node.Location.X,
                     Y = node.Location.Y,
                     BoardElements = node.BoardElements,
                     CustomName = string.IsNullOrWhiteSpace(node.CustomName) ? null : node.CustomName.Trim(),
                     RunOnlyOnFirstRun = node.RunOnlyOnFirstRun,
                     Color = node.NodeColor,
-                    UseCustomColor = node.ColorSelection.IsCustom ? true : null,
-                    ModelReview = node.ModelReview
+                    UseCustomColor = node.ColorSelection.IsCustom ? true : null
                 };
 
                 // An explicit empty operator name keeps the editor name from being read as a legacy shared name.
@@ -267,6 +299,7 @@ namespace TestBuilder.Services
                         n.Value = w.Value;
                         n.UseCurrentSlaveId = w.UseCurrentSlaveId;
                         n.VerifyWrite = w.VerifyWrite;
+                        n.VerifyDelayMs = w.VerifyDelayMs > 0 ? w.VerifyDelayMs : null;
                         break;
 
                     case CheckRegisterRangeNodeViewModel c:
@@ -534,6 +567,7 @@ namespace TestBuilder.Services
             // ignore the connection field and produce a different verdict.
             foreach (var node in graph.Connections.Where(c => c.RecoversFailureOf != null).Select(c => c.Source.Parent!).Distinct())
             {
+                if (node is LegacyNodeViewModel) continue;
                 var serialized = dto.Nodes.Single(n => n.Id == nodeIds[node]);
                 serialized.Type = serialized.Type.StartsWith(ProfileOpenPrefix, StringComparison.Ordinal)
                     ? ProfileOpenPrefix + BranchRecoveryPrefix + serialized.Type[ProfileOpenPrefix.Length..]
@@ -584,11 +618,104 @@ namespace TestBuilder.Services
             return dto.Name;
         }
 
-        private static GraphDto ReadProfileDto(string json) =>
-            JsonSerializer.Deserialize<GraphDto>(json, JsonOptions)
-            ?? throw new InvalidOperationException("Не удалось прочитать JSON профиля.");
+        private static GraphDto ReadProfileDto(string json)
+        {
+            try
+            {
+                return JsonSerializer.Deserialize<GraphDto>(json, JsonOptions)
+                    ?? throw new InvalidOperationException("Не удалось прочитать JSON профиля.");
+            }
+            catch (JsonException)
+            {
+                if (JsonNode.Parse(json, new JsonNodeOptions { PropertyNameCaseInsensitive = true }) is not JsonObject root)
+                    throw;
+                RemoveRetiredNodeFields(root);
+                var recovered = false;
+                foreach (var node in EnumerateProfileNodes(root))
+                    recovered |= PreserveUnreadableNodePayload(node);
+                if (!recovered) throw;
+                return root.Deserialize<GraphDto>(JsonOptions)
+                    ?? throw new InvalidOperationException("Не удалось прочитать JSON профиля.");
+            }
+        }
+
+        internal static bool PreserveUnreadableNodePayload(JsonObject node)
+        {
+            // Bodies are visited independently so one obsolete step cannot hide a valid editable subgraph.
+            var fields = new JsonObject(new JsonNodeOptions { PropertyNameCaseInsensitive = true });
+            foreach (var (key, value) in node)
+                if (!key.Equals("body", StringComparison.OrdinalIgnoreCase) && !key.Equals("bodyGraph", StringComparison.OrdinalIgnoreCase))
+                    fields.Add(key, value?.DeepClone());
+            try
+            {
+                fields.Deserialize<NodeDto>(JsonOptions);
+                return false;
+            }
+            catch (JsonException)
+            {
+                var type = node["type"]?.GetValue<string>();
+                if (string.IsNullOrWhiteSpace(type)) type = node["NodeType"]?.GetValue<string>();
+                if (string.IsNullOrWhiteSpace(node["id"]?.GetValue<string>()) ||
+                    string.IsNullOrWhiteSpace(type))
+                    throw;
+                var raw = node.DeepClone();
+                var header = new JsonObject
+                {
+                    ["id"] = node["id"]!.DeepClone(),
+                    ["type"] = OpaqueNodeType,
+                    ["x"] = node["x"]?.GetValue<double>() ?? 0,
+                    ["y"] = node["y"]?.GetValue<double>() ?? 0
+                };
+                foreach (var key in new[] { "customName", "operatorName", "boardElements", "color" })
+                    if (node[key] is JsonValue value && value.TryGetValue<string>(out _))
+                        header[key] = value.DeepClone();
+                node.Clear();
+                foreach (var (key, value) in header)
+                    node[key] = value?.DeepClone();
+                node[OpaquePayloadField] = raw;
+                return true;
+            }
+        }
+
+        private static JsonElement? OpaqueNodePayload(NodeDto node) =>
+            node.Type == OpaqueNodeType && node.ExtensionData?.TryGetValue(OpaquePayloadField, out var raw) == true &&
+            raw.ValueKind == JsonValueKind.Object ? raw : null;
+
+        private static string OpaqueSourceType(JsonElement raw)
+        {
+            foreach (var field in raw.EnumerateObject())
+                if ((field.Name.Equals("type", StringComparison.OrdinalIgnoreCase) || field.Name.Equals("NodeType", StringComparison.OrdinalIgnoreCase)) &&
+                    field.Value.ValueKind == JsonValueKind.String && field.Value.GetString() is { Length: > 0 } type)
+                    return type;
+            return OpaqueNodeType;
+        }
 
         internal static void ValidateProfile(string json) => LoadProfileGraph(ReadProfileDto(json)).DisposeNodes();
+
+        internal static bool RemoveRetiredNodeFields(JsonObject root)
+        {
+            var removed = false;
+            foreach (var node in EnumerateProfileNodes(root))
+                removed |= node.Remove(NodeDto.RetiredReviewField);
+            return removed;
+        }
+
+        internal static IEnumerable<JsonObject> EnumerateProfileNodes(JsonObject graph)
+        {
+            if (graph["nodes"] is JsonArray nodes)
+                foreach (var node in nodes.OfType<JsonObject>())
+                {
+                    yield return node;
+                    foreach (var key in new[] { "body", "bodyGraph" })
+                        if (node[key] is JsonObject body)
+                            foreach (var child in EnumerateProfileNodes(body)) yield return child;
+                }
+            if (graph["quickActions"] is JsonArray actions)
+                foreach (var action in actions.OfType<JsonObject>())
+                    foreach (var key in new[] { "graph", "offGraph" })
+                        if (action[key] is JsonObject body)
+                            foreach (var child in EnumerateProfileNodes(body)) yield return child;
+        }
 
         internal static string UpdateSnapshotIdentity(string snapshot, GraphProfile profile)
         {
@@ -607,9 +734,9 @@ namespace TestBuilder.Services
             dto.PingMonitor?.Validate();
             var reportTemplate = ValidateReportTemplate(dto.ReportTemplate);
             if (dto.ProductKind is not ("Switch" or "Board")) throw new InvalidOperationException("Неизвестный вид изделия.");
-            RejectRemovedNodes(dto);
+            ValidateGraphStructure(dto);
             // Parse the entire document before replacing the user's open graph.
-            // Malformed links and unsupported runtime versions must not erase it.
+            // Malformed links must not erase the open graph.
             var loaded = new GraphWorkspaceViewModel();
             try
             {
@@ -643,6 +770,92 @@ namespace TestBuilder.Services
             return loaded;
         }
 
+        // Version 1 stores a composite. Version 2 stores nodes exactly as selected,
+        // with their internal edges and no profile-level configuration.
+        internal static string SerializeSelection(string name, GraphWorkspaceViewModel graph,
+            IReadOnlyCollection<NodeViewModel> selection)
+        {
+            var selected = selection.ToHashSet();
+            if (selected.Count == 0 || !selected.IsSubsetOf(graph.Nodes))
+                throw new InvalidOperationException("Выделите ноды на открытом графе.");
+            if (selected.Any(n => n is BodyStartNodeViewModel or BodyEndNodeViewModel))
+                throw new InvalidOperationException("Границы тела цикла создаются автоматически.");
+            if (selected.Count == 1 && selected.Single() is CompositeNodeViewModel composite)
+                return SerializeSubtest(name, composite);
+
+            var fragment = new GraphWorkspaceViewModel { Title = name, Hardware = selected.First().RegisterReferenceHardware };
+            foreach (var node in graph.Nodes.Where(selected.Contains)) fragment.Nodes.Add(node);
+            foreach (var edge in graph.Connections)
+            {
+                if (!selected.Contains(edge.Source.Parent!) || !selected.Contains(edge.Target.Parent!)) continue;
+                if (edge.RecoversFailureOf is { } recovered && !selected.Contains(recovered))
+                    throw new InvalidOperationException($"Для связи устранения ошибки выделите также ноду «{recovered.DisplayTitle}».");
+                fragment.Connections.Add(edge);
+            }
+            var dto = ExportActionGraph(fragment);
+            dto.ExtensionData = new() { ["subtestVersion"] = JsonSerializer.SerializeToElement(2) };
+            return JsonSerializer.Serialize(dto, JsonOptions);
+        }
+
+        internal static string RenameTemplate(string json, string name)
+        {
+            var root = JsonNode.Parse(json, new JsonNodeOptions { PropertyNameCaseInsensitive = true })!.AsObject();
+            root["name"] = name;
+            return root.ToJsonString(JsonOptions);
+        }
+
+        internal static string SerializeSubtest(string name, CompositeNodeViewModel source)
+        {
+            var wrapper = new GraphWorkspaceViewModel { Title = name, Hardware = source.RegisterReferenceHardware };
+            wrapper.Nodes.Add(source);
+            return WriteSubtest(ExportActionGraph(wrapper));
+        }
+
+        internal static string SerializeSubtest(string name, GraphWorkspaceViewModel body, string description)
+        {
+            var inner = ExportActionGraph(body);
+            inner.Name = name;
+            return WriteSubtest(new GraphDto
+            {
+                Name = name,
+                Nodes = { new NodeDto { Id = "0", Type = "Subtest", Name = name, Description = description, BodyGraph = inner } }
+            });
+        }
+
+        private static string WriteSubtest(GraphDto dto)
+        {
+            dto.ExtensionData = new() { ["subtestVersion"] = JsonSerializer.SerializeToElement(1) };
+            dto.Nodes[0].X = dto.Nodes[0].Y = 80;
+            return JsonSerializer.Serialize(dto, JsonOptions);
+        }
+
+        internal static GraphWorkspaceViewModel ReadTemplate(string json)
+        {
+            var dto = ReadProfileDto(json);
+            if (dto.ExtensionData == null || !dto.ExtensionData.TryGetValue("subtestVersion", out var version) ||
+                version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var number) || number is not (1 or 2) ||
+                dto.Nodes is not { Count: > 0 } || dto.Connections == null ||
+                number == 1 && (dto.Nodes.Count != 1 || dto.Connections.Count != 0) ||
+                dto.Hardware != null || dto.Board != null || dto.QuickActions != null || dto.RegisterIndicators != null ||
+                dto.PingMonitor != null || dto.ReportTemplate != null || string.IsNullOrWhiteSpace(dto.Name))
+                throw new InvalidOperationException("Нужен файл шаблона графа версии 1 или 2.");
+            dto.Name = dto.Name.Trim();
+            ValidateGraphStructure(dto);
+            var wrapper = new GraphWorkspaceViewModel();
+            try
+            {
+                // Console IDs are checked against the target hardware only on insertion.
+                DeserializeGraph(dto, wrapper, false);
+                if (number == 1 && (wrapper.Nodes[0] is not CompositeNodeViewModel composite ||
+                    (composite is ForEachSlaveNodeViewModel ? dto.Nodes[0].Body : dto.Nodes[0].BodyGraph ?? dto.Nodes[0].Body) == null))
+                    throw new InvalidOperationException("В файле нужен один подтест или цикл с вложенным графом.");
+                if (wrapper.Nodes.Any(n => n is BodyStartNodeViewModel or BodyEndNodeViewModel))
+                    throw new InvalidOperationException("Технические границы цикла допустимы только внутри цикла.");
+                return wrapper;
+            }
+            catch { wrapper.DisposeNodes(); throw; }
+        }
+
         internal static GraphDto ExportActionGraph(GraphWorkspaceViewModel graph)
         {
             if (graph.QuickActions.Count != 0 || graph.RegisterIndicators.Count != 0 || graph.PingMonitor != null || graph.ReportTemplate != null)
@@ -654,7 +867,7 @@ namespace TestBuilder.Services
         {
             if (dto == null || dto.QuickActions?.Count > 0 || dto.RegisterIndicators?.Count > 0 || dto.PingMonitor != null || dto.ReportTemplate != null)
                 throw new InvalidOperationException("Некорректный граф кнопки.");
-            RejectRemovedNodes(dto);
+            ValidateGraphStructure(dto);
             var graph = new GraphWorkspaceViewModel();
             try { DeserializeGraph(dto, graph, false); graph.Hardware = hardware; GraphCompiler.ValidateConnections(graph, hardware); return graph; }
             catch { graph.DisposeNodes(); throw; }
@@ -699,37 +912,20 @@ namespace TestBuilder.Services
             return found;
         }
 
-        private static void RejectRemovedNodes(GraphDto dto)
+        private static void ValidateGraphStructure(GraphDto dto)
         {
             if (dto.Nodes == null || dto.Connections == null)
                 throw new InvalidOperationException("В профиле нужны массивы нод и связей.");
             foreach (var node in dto.Nodes)
             {
                 if (node == null) throw new InvalidOperationException("Пустая нода в профиле.");
-                var type = UnwrapNodeType(string.IsNullOrWhiteSpace(node.Type) ? node.NodeType : node.Type);
-                if (type is "Check IO-2 Sensors and Relay" or "CHECK_IO2_SENSORS_AND_RELAY" or "Проверка Sensor1, Sensor2 и реле")
-                    throw new InvalidOperationException("Отдельная нода проверки IO-2 удалена. Импортируйте обновлённый профиль: проверка выполняется обычными Write Register и Wait Variable Until.");
-                var replacement = type switch
-                {
-                    "Check Register Equality" or "Проверка равенства" => "Check Register Range с одинаковыми Min и Max",
-                    "Poll Register" or "Опрос регистра" => "явную последовательность проверок Check Register Range с задержками Delay",
-                    "Get UPS Status" or "GET_UPS_STATUS" or "Получить UPS статус" or
-                    "Get UPS Voltage" or "GET_UPS_VOLTAGE" or "Получить UPS напряжение" or
-                    "Get IRP Status" or "GET_IRP_STATUS" or "Получить IRP статус" => "Read HTTP Variable с явно заданными endpoint и типом ответа",
-                    _ => null
-                };
-                if (replacement != null)
-                    throw new InvalidOperationException($"Нода '{type}' удалена. Обновите профиль: используйте {replacement}.");
-                if ((type is "Wait Variable Until" or CaptureWaitVariableType or "Wait Variable Until (report v1)" or "WAIT_VARIABLE_UNTIL" or "Ожидание переменной") &&
-                    node.PollAction?.Trim().ToLowerInvariant() is "getupsstatus" or "getupsvoltage" or "getirpstatus")
-                    throw new InvalidOperationException($"Режим опроса '{node.PollAction}' удалён. Обновите Wait Variable Until: используйте HttpGet с явно заданными endpoint и типом ответа.");
                 if (node.BodyGraph?.QuickActions?.Count > 0 || node.Body?.QuickActions?.Count > 0 ||
                     node.BodyGraph?.RegisterIndicators?.Count > 0 || node.Body?.RegisterIndicators?.Count > 0 ||
                     node.BodyGraph?.PingMonitor != null || node.Body?.PingMonitor != null ||
                     node.BodyGraph?.ReportTemplate != null || node.Body?.ReportTemplate != null)
                     throw new InvalidOperationException("Кнопки, индикаторы, пинг и состав отчёта разрешены только в корневом профиле.");
-                if (node.BodyGraph != null) RejectRemovedNodes(node.BodyGraph);
-                if (node.Body != null) RejectRemovedNodes(node.Body);
+                if (node.BodyGraph != null) ValidateGraphStructure(node.BodyGraph);
+                if (node.Body != null) ValidateGraphStructure(node.Body);
             }
         }
 
@@ -751,9 +947,14 @@ namespace TestBuilder.Services
                     : n.Type;
 
                 var wrappedFirstRun = type.StartsWith(FirstRunPrefix, StringComparison.Ordinal) || type.StartsWith(ProfileOpenPrefix, StringComparison.Ordinal);
+                var needsMigrationSettings = type.Contains(MigrationDraftPrefix, StringComparison.Ordinal);
                 type = UnwrapNodeType(type);
-                NodeViewModel node = type switch
+                if (string.IsNullOrWhiteSpace(type)) throw new InvalidOperationException($"У ноды '{n.Id}' не указан тип.");
+                var migration = NodeMigrations.Find(type, n);
+                NodeViewModel node = migration != null ? new LegacyNodeViewModel(n, type, migration) : type switch
                 {
+                    OpaqueNodeType when OpaqueNodePayload(n) is { } raw => new LegacyNodeViewModel(n,
+                        OpaqueSourceType(raw), NodeMigrations.IncompatiblePayload),
                     "Start" or "Старт" or "Start (parallel v1)" or "Start (board v1)" or "Start (connections v1)" or "Start (actions v1)" or "Start (indicators v1)" or "Start (ping v1)" or "Start (action state v1)" or "Start (action labels v1)" or ReportStartType or CatalogSerialsStartType => new StartNodeViewModel { Location = location },
 
                     "End" or "Конец" => new EndNodeViewModel { Location = location },
@@ -1000,6 +1201,8 @@ namespace TestBuilder.Services
                     },
 
                     "Serial Console (connect v1)" => SerialConsoleNodeViewModel.FromOptions((n.SerialConsole ?? new SerialConsoleOptions()) with { ConnectOnly = true }),
+                    "Serial Console (send v1)" => SerialConsoleNodeViewModel.FromOptions((n.SerialConsole ?? new SerialConsoleOptions()) with { ConnectOnly = false, Mode = SerialConsoleMode.SendOnly }),
+                    "Serial Console (wait v1)" => SerialConsoleNodeViewModel.FromOptions((n.SerialConsole ?? new SerialConsoleOptions()) with { ConnectOnly = false, Mode = SerialConsoleMode.WaitForText }),
                     "Serial Console" => SerialConsoleNodeViewModel.FromOptions(n.SerialConsole ?? new SerialConsoleOptions()),
                     "Run Program" => RunProgramNodeViewModel.FromOptions(n.RunProgram ?? new RunProgramOptions()),
                     "Parse Response" => ParseResponseNodeViewModel.FromOptions(n.ParseResponse ?? new ParseResponseOptions()),
@@ -1017,16 +1220,16 @@ namespace TestBuilder.Services
                         InputVariable = n.OutputVariableName ?? string.Empty
                     },
 
-                    _ => throw new InvalidOperationException($"Неизвестный тип ноды: {type}")
+                    _ => new LegacyNodeViewModel(n, type, NodeMigrations.Unknown)
                 };
 
                 node.BoardElements = n.BoardElements ?? "";
                 node.ColorSelection = new(n.Color ?? "blue", n.UseCustomColor == true);
-                node.ModelReview = n.ModelReview;
                 node.CustomName = n.CustomName ?? string.Empty;
                 node.OperatorName = (n.OperatorName ?? n.CustomName ?? string.Empty).Trim();
                 node.RunOnlyOnFirstRun = n.RunOnlyOnFirstRun || wrappedFirstRun;
-                if (node.RunOnlyOnFirstRun && !node.CanRunOnlyOnFirstRun)
+                node.RequiresMigrationSettings = needsMigrationSettings;
+                if (node is not LegacyNodeViewModel && node.RunOnlyOnFirstRun && !node.CanRunOnlyOnFirstRun)
                 {
                     node.Dispose();
                     throw new InvalidOperationException($"Для ноды '{type}' нельзя задать выполнение при первом запуске.");
@@ -1055,18 +1258,20 @@ namespace TestBuilder.Services
             foreach (var c in dto.Connections)
             {
                 if (c == null) throw new InvalidOperationException("Пустая связь в профиле.");
+                if (string.IsNullOrWhiteSpace(c.SourceConnector) || string.IsNullOrWhiteSpace(c.TargetConnector))
+                    throw new InvalidOperationException($"Граф '{dto.Name}': связь не содержит имя входа или выхода.");
                 if (!nodeMap.TryGetValue(c.SourceNodeId, out var srcNode))
                     throw new InvalidOperationException($"Граф '{dto.Name}': связь ссылается на отсутствующую ноду '{c.SourceNodeId}'.");
 
                 if (!nodeMap.TryGetValue(c.TargetNodeId, out var tgtNode))
                     throw new InvalidOperationException($"Граф '{dto.Name}': связь ссылается на отсутствующую ноду '{c.TargetNodeId}'.");
 
-                var srcConn = FindConnector(
+                var srcConn = srcNode is LegacyNodeViewModel oldSource ? oldSource.EnsureConnector(c.SourceConnector, input: false) : FindConnector(
                     srcNode,
                     srcNode.Output,
                     c.SourceConnector);
 
-                var tgtConn = FindConnector(
+                var tgtConn = tgtNode is LegacyNodeViewModel oldTarget ? oldTarget.EnsureConnector(c.TargetConnector, input: true) : FindConnector(
                     tgtNode,
                     tgtNode.Input,
                     c.TargetConnector);
@@ -1097,7 +1302,8 @@ namespace TestBuilder.Services
                 RegisterArea = n.RegisterArea ?? TestBuilder.Domain.Modbus.ModbusArea.Holding,
                 Value = n.Value ?? 0,
                 UseCurrentSlaveId = n.UseCurrentSlaveId ?? false,
-                VerifyWrite = n.VerifyWrite ?? false
+                VerifyWrite = n.VerifyWrite ?? false,
+                VerifyDelayMs = Math.Max(0, n.VerifyDelayMs ?? 0)
             };
 
             // Восстанавливаем SelectedSlave и SelectedRegister из SlaveRegistry
@@ -1263,7 +1469,7 @@ namespace TestBuilder.Services
             };
         }
 
-        private static string GetExpectedValueAsString(object? value, string fallback)
+        internal static string GetExpectedValueAsString(object? value, string fallback)
         {
             return value switch
             {
@@ -1288,7 +1494,7 @@ namespace TestBuilder.Services
             };
         }
 
-        private static VariableComparisonType ParseComparisonType(string? value)
+        internal static VariableComparisonType ParseComparisonType(string? value)
         {
             return Enum.TryParse<VariableComparisonType>(value, ignoreCase: true, out var parsed)
                 ? parsed
@@ -1378,17 +1584,17 @@ namespace TestBuilder.Services
             catch (UnauthorizedAccessException) { }
             try
             {
-                var dto = JsonSerializer.Deserialize<GraphDto>(File.ReadAllText(filePath), JsonOptions);
-                var loadable = dto != null;
-                if (dto != null && validateContents)
+                var dto = ReadProfileDto(File.ReadAllText(filePath));
+                var loadable = true;
+                if (validateContents)
                 {
                     try { LoadProfileGraph(dto).DisposeNodes(); }
                     catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException or OverflowException)
                     { loadable = false; }
                 }
-                return new GraphProfile(filePath, dto?.Name ?? Path.GetFileNameWithoutExtension(filePath),
-                    dto?.DeviceModel, dto?.ConfigurationName, dto?.DeviceModelId, dto?.ProductKind ?? "Switch", dto?.UpdatedAt ?? fileModifiedAt,
-                    dto != null && ProfilePurpose.Resolve(dto) == ProfilePurpose.Diagnostic)
+                return new GraphProfile(filePath, dto.Name,
+                    dto.DeviceModel, dto.ConfigurationName, dto.DeviceModelId, dto.ProductKind, dto.UpdatedAt ?? fileModifiedAt,
+                    ProfilePurpose.Resolve(dto) == ProfilePurpose.Diagnostic)
                     { HasReadableMetadata = loadable };
             }
             catch
@@ -1404,7 +1610,7 @@ namespace TestBuilder.Services
             try
             {
                 var json = File.ReadAllText(filePath);
-                var dto = JsonSerializer.Deserialize<GraphDto>(json, JsonOptions);
+                var dto = ReadProfileDto(json);
                 return dto?.Name;
             }
             catch

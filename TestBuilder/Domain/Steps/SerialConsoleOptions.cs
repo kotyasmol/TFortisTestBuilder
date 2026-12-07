@@ -2,12 +2,15 @@ using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 namespace TestBuilder.Domain.Steps;
+public enum SerialConsoleMode { Exchange, SendOnly, WaitForText }
+
 public sealed record SerialConsoleOptions
 {
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 
     [JsonPropertyName("connectOnly")] public bool ConnectOnly { get; init; }
+    [JsonIgnore] public SerialConsoleMode Mode { get; init; }
     [JsonPropertyName("deviceId")] public string DeviceId { get; init; } = "";
     [JsonPropertyName("portName")] public string PortName { get; init; } = "";
     [JsonPropertyName("baudRate")] public int BaudRate { get; init; } = 115200;

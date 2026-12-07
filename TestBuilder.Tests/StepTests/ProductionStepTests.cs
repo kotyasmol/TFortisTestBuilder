@@ -498,6 +498,44 @@ public class ProductionStepTests
         Assert.Contains("CPU ID", context.GetVariable<string>("SerialNumberError"));
     }
 
+    [Theory]
+    [InlineData("http://server", "http://server/api/api.svc/getSerialNum?devType=DIN-SW")]
+    [InlineData("http://server/?getSerialNum=1&devType=PSW-2G&cpuId=OLD", "http://server/?getSerialNum=1&devType=DIN-SW")]
+    public async Task GetSerialNumberNode_RequestsNextNumberForCatalogModelWithoutCpuId(string serverUrl, string expectedUrl)
+    {
+        var context = new TestContext(new RegisterState())
+        {
+            ProductionModel = new EquipmentModel("din-sw", "DIN-SW")
+            {
+                SerialSeries = new()
+                {
+                    ServerDeviceType = "DIN-SW",
+                    FirstSerialNumber = 31600001,
+                    LastSerialNumber = 31609999,
+                    SerialOffset = 31600000
+                }
+            }
+        };
+        context.SetVariable("Dut.cpu_id", "OLD-ID");
+        var service = new CapturingHttpService(HttpRequestResult.Success(200, "31600002", TimeSpan.Zero));
+        var node = new GetSerialNumberFromServerNodeViewModel
+        {
+            ServerBaseUrl = serverUrl,
+            DeviceType = "PSW-2G",
+            CpuIdVariableName = string.Empty,
+            RetryCount = 0
+        };
+
+        var result = await node.CreateStep(service, NullLogger.Instance).ExecuteAsync(context, default);
+
+        Assert.Equal(StepResult.True, result);
+        Assert.Equal(1, service.Calls);
+        Assert.Equal(expectedUrl, service.LastUrl);
+        Assert.Empty(context.GetVariable<string>("SerialNumberCpuId")!);
+        Assert.Equal(31600002, context.GetVariable<int>("SerialNumber"));
+        Assert.Equal(31600002, context.GetVariable<int>("SerialNumber.Assigned"));
+    }
+
     [Fact]
     public async Task GetSerialNumberFromServerStep_ResolvesCpuIdCaseInsensitively()
     {
@@ -649,8 +687,12 @@ public class ProductionStepTests
         }
     }
 
-    [Fact]
-    public async Task GetSerialNumberNode_ExecutesRealHttpRequestServicePipeline()
+    [Theory]
+    [InlineData("http://serial-server.local/api/Api.svc",
+        "http://serial-server.local/api/Api.svc/getSerialNum?devType=PSW%2BUPS-Box%208x2Pro&cpuId=CPU%204")]
+    [InlineData("http://serial-server.local/?getSerialNum=1",
+        "http://serial-server.local/?getSerialNum=1&devType=PSW%2BUPS-Box%208x2Pro&cpuId=CPU%204")]
+    public async Task GetSerialNumberNode_ExecutesRealHttpRequestServicePipeline(string serverUrl, string expectedUrl)
     {
         var handler = new RecordingHttpMessageHandler(
             new HttpResponseMessage(HttpStatusCode.OK)
@@ -663,7 +705,7 @@ public class ProductionStepTests
         context.SetVariable("Dut.cpu_id", "CPU 4");
         var node = new GetSerialNumberFromServerNodeViewModel
         {
-            ServerBaseUrl = "http://serial-server.local/api/Api.svc",
+            ServerBaseUrl = serverUrl,
             DeviceType = "PSW+UPS-Box 8x2Pro",
             RetryCount = 0
         };
@@ -675,9 +717,7 @@ public class ProductionStepTests
         Assert.Equal(StepResult.True, result);
         Assert.Equal(3200004, context.GetVariable<int>("SerialNumber"));
         Assert.Equal(HttpMethod.Get, handler.LastRequest?.Method);
-        Assert.Equal(
-            "http://serial-server.local/api/Api.svc/getSerialNum?devType=PSW%2BUPS-Box%208x2Pro&cpuId=CPU%204",
-            handler.LastRequest?.RequestUri?.AbsoluteUri);
+        Assert.Equal(expectedUrl, handler.LastRequest?.RequestUri?.AbsoluteUri);
     }
 
     private static GetSerialNumberFromServerStep CreateSerialStep(

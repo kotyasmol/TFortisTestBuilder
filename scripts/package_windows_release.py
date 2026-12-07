@@ -164,6 +164,10 @@ def validate_bundle(bundle, profiles):
             picture = base64.b64decode(data.get("board", {}).get("ImageBase64", ""), validate=True)
             if not picture:
                 raise RuntimeError(f"Board picture missing: {profile.name}")
+    for template in (ROOT / "Общие шаблоны").glob("*.json"):
+        staged = bundle / template.relative_to(ROOT)
+        if not staged.is_file() or sha256(template) != sha256(staged):
+            raise RuntimeError(f"Graph template missing or changed: {template.name}")
     for reference in (ROOT / "reference").rglob("*"):
         if reference.is_file():
             path = reference.relative_to(ROOT)

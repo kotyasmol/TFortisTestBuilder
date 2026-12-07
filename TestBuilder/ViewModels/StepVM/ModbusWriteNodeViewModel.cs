@@ -38,6 +38,7 @@ namespace TestBuilder.ViewModels.StepVM
         [ObservableProperty] private ushort value;
         [ObservableProperty] private bool useCurrentSlaveId;
         [ObservableProperty] private bool verifyWrite;
+        [ObservableProperty] private int verifyDelayMs;
         [ObservableProperty] private string slaveIdText = "0";
         [ObservableProperty] private string addressText = "0";
         [ObservableProperty] private string valueText = "0";
@@ -66,8 +67,6 @@ namespace TestBuilder.ViewModels.StepVM
         }
         public bool HasSelectedRegister => SelectedRegister != null;
         public bool ShowRegisterSelector => AvailableRegisters.Count > 0;
-        public bool ShowAddressTextBox => true;
-
         public string RegisterDescription => RegisterReference.Describe(Address,
             IsConnected && !UseCurrentSlaveId ? SelectedSlave : null, RegisterArea,
             RegisterReferenceHardware, UseCurrentSlaveId ? null : SlaveId);
@@ -205,7 +204,6 @@ namespace TestBuilder.ViewModels.StepVM
             OnPropertyChanged(nameof(RegisterDescription));
             OnPropertyChanged(nameof(HasSelectedRegister));
             OnPropertyChanged(nameof(ShowRegisterSelector));
-            OnPropertyChanged(nameof(ShowAddressTextBox));
         }
 
         /// <summary>Вызывается при подключении — восстанавливает выбранные слейв и регистр</summary>
@@ -233,7 +231,8 @@ namespace TestBuilder.ViewModels.StepVM
 
         public ITestStep CreateStep(IModbusService modbusService, ILogger logger, IReadOnlySet<byte>? readOnlySlaves = null)
         {
-            return new ModbusWriteStep(modbusService, logger, SlaveId, Address, Value, UseCurrentSlaveId, VerifyWrite, RegisterArea, readOnlySlaves);
+            return new ModbusWriteStep(modbusService, logger, SlaveId, Address, Value, UseCurrentSlaveId,
+                VerifyWrite, RegisterArea, readOnlySlaves, VerifyDelayMs);
         }
 
         public override NodeViewModel Clone() => new ModbusWriteNodeViewModel
@@ -243,7 +242,8 @@ namespace TestBuilder.ViewModels.StepVM
             RegisterArea = RegisterArea,
             Value = Value,
             UseCurrentSlaveId = UseCurrentSlaveId,
-            VerifyWrite = VerifyWrite
+            VerifyWrite = VerifyWrite,
+            VerifyDelayMs = VerifyDelayMs
         };
     }
 

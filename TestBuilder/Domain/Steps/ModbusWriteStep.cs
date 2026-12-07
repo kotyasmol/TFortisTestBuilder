@@ -28,6 +28,7 @@ namespace TestBuilder.Domain.Steps
         private readonly ushort _value;
         private readonly bool _useCurrentSlaveId;
         private readonly bool _verifyWrite;
+        private readonly int _verifyDelayMs;
         private readonly IReadOnlySet<byte>? _readOnlySlaves;
         private readonly ILogger _logger;
 
@@ -39,7 +40,8 @@ namespace TestBuilder.Domain.Steps
             ushort value,
             bool useCurrentSlaveId = false,
             bool verifyWrite = false, TestBuilder.Domain.Modbus.ModbusArea area = TestBuilder.Domain.Modbus.ModbusArea.Holding,
-            IReadOnlySet<byte>? readOnlySlaves = null)
+            IReadOnlySet<byte>? readOnlySlaves = null,
+            int verifyDelayMs = 0)
         {
             _modbusService = modbusService;
             _logger = logger;
@@ -49,6 +51,7 @@ namespace TestBuilder.Domain.Steps
             _value = value;
             _useCurrentSlaveId = useCurrentSlaveId;
             _verifyWrite = verifyWrite;
+            _verifyDelayMs = Math.Max(0, verifyDelayMs);
             _readOnlySlaves = readOnlySlaves;
         }
 
@@ -122,6 +125,9 @@ namespace TestBuilder.Domain.Steps
             }
 
             _logger.Info($"[OK] Запись выполнена. Устройство {actualSlaveId}, адрес {registerAddress}. Проверка значения...");
+
+            if (_verifyDelayMs > 0)
+                await Task.Delay(_verifyDelayMs, cancellationToken);
 
             var lastVerificationError = string.Empty;
             for (var attempt = 1; attempt <= VerifyAttempts; attempt++)

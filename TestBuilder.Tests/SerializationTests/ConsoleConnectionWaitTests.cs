@@ -39,6 +39,106 @@ public class ConsoleConnectionWaitTests
     }
 
     [Fact]
+    public async Task SendOnlyWritesOnceAndClearsPreviousReplyWithoutReading()
+    {
+        var port = new Port { FailRead = true };
+        using var session = new SerialConsoleSession(new Catalog(_ => [new("COM-DUT", "CH340")]), _ => [], _ => port);
+        var context = new TestContext(new RegisterState());
+        context.SetVariable("Reply", "previous");
+        var options = new SerialConsoleOptions { DeviceId = "dut", Mode = SerialConsoleMode.SendOnly, Command = "set LED", OutputVariableName = "Reply" };
+        var step = new SerialConsoleStep(options, session, NullLogger.Instance, Device());
+
+        Assert.Equal(StepResult.True, await step.ExecuteAsync(context, default));
+        Assert.Equal("set LED\n", Assert.Single(port.Writes));
+        Assert.False(context.Variables.ContainsKey("Reply"));
+
+        port.FailWrite = true;
+        Assert.Equal(StepResult.False, await step.ExecuteAsync(context, default));
+    }
+
+    [Theory]
+    [InlineData("", "", StepResult.True, null)]
+    [InlineData("", "value", StepResult.True, "value")]
+    [InlineData("END", "", StepResult.False, null)]
+    [InlineData("END", "partial", StepResult.False, null)]
+    public async Task ExchangeAcceptsSilenceOnlyWithoutARequiredMarker(
+        string marker, string received, StepResult expectedResult, string? expectedResponse)
+    {
+        var port = new Port { Read = new Queue<string>([received]) };
+        using var session = new SerialConsoleSession(new Catalog(_ => [new("COM-DUT", "CH340")]), _ => [], _ => port);
+        var context = new TestContext(new RegisterState());
+        var options = new SerialConsoleOptions
+        {
+            DeviceId = "dut",
+            Command = """ubus call tf_hwsys setParam '{"name":"SYS_LED","value":"1"}'""",
+            ResponseTerminator = marker,
+            QuietMs = 50,
+            TimeoutMs = 500
+        };
+        context.SetVariable(options.OutputVariableName, "previous");
+        var step = new SerialConsoleStep(options, session, NullLogger.Instance, Device());
+
+        Assert.Equal(expectedResult, await step.ExecuteAsync(context, default));
+        Assert.Equal(options.Command + "\n", Assert.Single(port.Writes));
+        Assert.Equal(expectedResponse, context.GetVariable<string>(options.OutputVariableName));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WaitForTextKeepsBufferedBootOutputAndFindsMarkerAcrossReads(bool useProfileDevice)
+    {
+        var port = new Port { Read = new Queue<string>(["boot\nTFortis is ", "ready for hard work\n"]) };
+        var opened = new List<string>();
+        using var session = new SerialConsoleSession(new Catalog(_ => [new("COM-DUT", "CH340")]), _ => [], d => { opened.Add(d.PortName); return port; });
+        var device = useProfileDevice ? Device() : null;
+        var context = new TestContext(new RegisterState());
+        var options = new SerialConsoleOptions
+        {
+            DeviceId = device?.Id ?? "", PortName = useProfileDevice ? "" : "COM-DUT",
+            Mode = SerialConsoleMode.WaitForText, Command = "must not send",
+            ResponseTerminator = "TFortis is ready for hard work", OutputVariableName = "Reply", TimeoutMs = 1000
+        };
+        var connect = new SerialConsoleStep(options with { ConnectOnly = true }, session, NullLogger.Instance, device);
+        Assert.Equal(StepResult.True, await connect.ExecuteAsync(context, default));
+        var step = new SerialConsoleStep(options, session, NullLogger.Instance, device);
+
+        Assert.Equal(StepResult.True, await step.ExecuteAsync(context, default));
+        Assert.Equal("boot\nTFortis is ready for hard work\n", context.GetVariable<string>("Reply"));
+        Assert.Empty(port.Writes);
+        Assert.Equal(0, port.DiscardCount);
+        Assert.Equal("COM-DUT", Assert.Single(opened));
+
+        var missing = new SerialConsoleStep(options with { TimeoutMs = 100 }, session, NullLogger.Instance, device);
+        Assert.Equal(StepResult.False, await missing.ExecuteAsync(context, default));
+        Assert.False(context.Variables.ContainsKey("Reply"));
+    }
+
+    [Fact]
+    public async Task WaitForTextTimeoutIncludesWaitingForThePortLock()
+    {
+        var reading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var port = new Port { Read = new Queue<string>(), OnRead = () => reading.TrySetResult() };
+        using var session = new SerialConsoleSession(new Catalog(_ => [new("COM-DUT", "CH340")]), _ => [], _ => port);
+        using var cancel = new CancellationTokenSource();
+        var device = Device();
+        var first = session.WaitForTextAsync(device, "first marker", 10000, cancel.Token);
+        try
+        {
+            await reading.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            var second = session.WaitForTextAsync(device, "second marker", 100, default);
+            var error = await Assert.ThrowsAsync<TimeoutException>(() => second.WaitAsync(TimeSpan.FromSeconds(2)));
+            Assert.Contains("second marker", error.Message);
+            Assert.False(first.IsCompleted);
+        }
+        finally
+        {
+            cancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        }
+    }
+
+    [Fact]
     public async Task MissingPortTimesOut_AndCancellationRemainsCancellation()
     {
         using var session = new SerialConsoleSession(new Catalog(_ => []), _ => [], _ => throw new Exception("Must not open"));
@@ -85,13 +185,20 @@ public class ConsoleConnectionWaitTests
     private sealed class Port : IConsolePort
     {
         public bool IsOpen { get; private set; }
-        public bool FailOpen, Disposed;
+        public bool FailOpen, Disposed, FailRead, FailWrite;
         public int DiscardCount;
         public List<string> Writes = [];
+        public Queue<string>? Read;
+        public Action? OnRead;
         public void Open() { if (FailOpen) throw new IOException("USB is starting"); IsOpen = true; }
         public void DiscardInBuffer() => DiscardCount++;
-        public void Write(string text) => Writes.Add(text);
-        public string ReadExisting() => "ready";
+        public void Write(string text) { if (FailWrite) throw new IOException("UART write failed"); Writes.Add(text); }
+        public string ReadExisting()
+        {
+            OnRead?.Invoke();
+            if (FailRead) throw new IOException("Unexpected read");
+            return Read == null ? "ready" : Read.TryDequeue(out var text) ? text : "";
+        }
         public void Dispose() { IsOpen = false; Disposed = true; }
     }
 }

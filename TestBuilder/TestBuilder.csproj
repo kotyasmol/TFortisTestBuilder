@@ -22,6 +22,10 @@
 		<None Update="WinSCP\**\*"
 		      CopyToOutputDirectory="PreserveNewest"
 		      CopyToPublishDirectory="PreserveNewest" />
+		<Content Include="..\Общие шаблоны\*.json"
+		         Link="Общие шаблоны\%(Filename)%(Extension)"
+		         CopyToOutputDirectory="PreserveNewest"
+		         CopyToPublishDirectory="PreserveNewest" />
 		<Content Include="..\reference\**\*"
 		         Link="reference\%(RecursiveDir)%(Filename)%(Extension)"
 		         CopyToOutputDirectory="PreserveNewest"

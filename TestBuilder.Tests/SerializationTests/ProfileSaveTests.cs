@@ -117,7 +117,7 @@ public class ProfileSaveTests
         using var source = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(OriginalJson));
         await Assert.ThrowsAsync<IOException>(() => ProfileFileStorage.ImportAsync(source, files.Path, "existing.json"));
         Assert.Equal(OriginalJson, File.ReadAllText(path));
-        using var invalid = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(OriginalJson.Replace("Delay", "Unknown node")));
+        using var invalid = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(OriginalJson.Replace("\"type\":\"Delay\"", "\"type\":\"\"")));
         await Assert.ThrowsAsync<InvalidOperationException>(() => ProfileFileStorage.ImportAsync(invalid, files.Path, "broken.json"));
         Assert.Single(Directory.GetFiles(files.Path));
     }
@@ -149,7 +149,7 @@ public class ProfileSaveTests
     {
         using var files = new ProfileFolder();
         var original = files.Write("original.json", OriginalJson);
-        var invalid = files.Write("future.json", OriginalJson.Replace("2025-01-02", "2026-01-02").Replace("Delay", "Unknown node"));
+        var invalid = files.Write("future.json", OriginalJson.Replace("2025-01-02", "2026-01-02").Replace("\"type\":\"Delay\"", "\"type\":\"\""));
         using var bus = new ModbusService();
         using var vm = new TestViewModel(bus, new SlaveManager(bus));
 

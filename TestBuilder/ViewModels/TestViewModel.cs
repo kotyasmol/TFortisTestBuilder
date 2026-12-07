@@ -50,6 +50,7 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
     private RegisterMonitor? _registerMonitor;
     private UndoRedoManager? _currentUndoRedo;
     private readonly ProfileEditHistory _history;
+    private readonly ProfileNodePresentation _nodePresentation;
     private CancellationTokenSource? _testRunCts;
     private string? _runConnectionFailure;
     private Views.ModbusReconnectView? _modbusReconnectDialog;
@@ -367,7 +368,7 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
         RedoCommand = new RelayCommand(RedoAction, () => CanEditGraph && CurrentGraph.UndoRedo.CanRedo);
 
         _history = new ProfileEditHistory(RootGraph, () => CanEditGraph, NavigateToGraph);
-        _nodePresentation = new ProfileNodePresentation(RootGraph, NotifyModelReview, ConfirmNodeModelReview);
+        _nodePresentation = new ProfileNodePresentation(RootGraph);
         AttachUndoRedo(_history.Manager);
 
         Profiles.CollectionChanged += (_, _) => { if (!_refreshingProfiles) RefreshEngineerProfileGroups(); };
@@ -550,8 +551,14 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
             }
         }
 
-        _history.Execute(CurrentGraph, new PasteNodesCommand(Nodes, Connections, pastedNodes, newConnections));
+        InsertGraphFragment(pastedNodes, newConnections);
+        StatusMessage = $"Вставлено нод: {pastedNodes.Count}.";
+    }
 
+    private void InsertGraphFragment(List<NodeViewModel> pastedNodes, List<ConnectionViewModel> newConnections)
+    {
+        _history.Execute(CurrentGraph, new PasteNodesCommand(Nodes, Connections, pastedNodes, newConnections));
+        SelectedConnection = null;
         // Select only pasted nodes
         SelectedNodes.Clear();
         foreach (var node in pastedNodes)
@@ -561,7 +568,6 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
         }
 
         ResetConnectorsState();
-        StatusMessage = $"Вставлено нод: {pastedNodes.Count}.";
     }
 
     private static int GetConnectorIndex(ConnectorViewModel connector)
@@ -581,11 +587,11 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
         var clone = source.Clone();
         clone.NodeColor = source.NodeColor;
         clone.ColorSelection = source.ColorSelection;
-        clone.ModelReview = source.ModelReview;
         clone.CustomName = source.CustomName;
         clone.OperatorName = source.OperatorName;
         clone.BoardElements = source.BoardElements;
         clone.RunOnlyOnFirstRun = source.RunOnlyOnFirstRun;
+        clone.RequiresMigrationSettings = source.RequiresMigrationSettings;
 
         if (source is ICompositeNodeViewModel sourceComposite
             && clone is ICompositeNodeViewModel cloneComposite)
@@ -652,6 +658,7 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
         OnPropertyChanged(nameof(Nodes));
         OnPropertyChanged(nameof(Connections));
         OnPropertyChanged(nameof(SelectedNodes));
+        OnPropertyChanged(nameof(ShowSaveNestedGraph));
         OnPropertyChanged(nameof(CurrentGraphPath));
 
         CanGoBackGraph = _graphStack.Count > 0;

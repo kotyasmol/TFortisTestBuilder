@@ -1,0 +1,115 @@
+{
+  "subtestVersion": 1,
+  "name": "Мин. и макс. по устройствам",
+  "nodes": [
+    {
+      "type": "Subtest",
+      "name": "Мин. и макс. по устройствам",
+      "description": "На каждом Slave 1–3 проверить Holding 100 и 101. Укажите адреса регистров и допустимые границы для своего стенда.",
+      "bodyGraph": {
+        "name": "Мин. и макс. по устройствам",
+        "nodes": [
+          {
+            "type": "Start",
+            "id": "0",
+            "x": 80,
+            "y": 80
+          },
+          {
+            "type": "For Slaves",
+            "fromSlaveId": 1,
+            "toSlaveId": 3,
+            "step": 1,
+            "stopOnError": true,
+            "body": {
+              "name": "Тело цикла",
+              "nodes": [
+                {
+                  "type": "Body Start",
+                  "id": "0",
+                  "x": 80,
+                  "y": 80
+                },
+                {
+                  "type": "Check Register Range",
+                  "useCurrentSlaveId": true,
+                  "liveRead": true,
+                  "address": 100,
+                  "min": 10,
+                  "max": 20,
+                  "id": "1",
+                  "x": 368,
+                  "y": 80
+                },
+                {
+                  "type": "Check Register Range",
+                  "useCurrentSlaveId": true,
+                  "liveRead": true,
+                  "address": 101,
+                  "min": 90,
+                  "max": 110,
+                  "id": "2",
+                  "x": 928,
+                  "y": 80
+                },
+                {
+                  "type": "Body End",
+                  "id": "3",
+                  "x": 1488,
+                  "y": 80
+                }
+              ],
+              "connections": [
+                {
+                  "sourceNodeId": "0",
+                  "sourceConnector": "Выход",
+                  "targetNodeId": "1",
+                  "targetConnector": "Вход"
+                },
+                {
+                  "sourceNodeId": "1",
+                  "sourceConnector": "True",
+                  "targetNodeId": "2",
+                  "targetConnector": "Вход"
+                },
+                {
+                  "sourceNodeId": "2",
+                  "sourceConnector": "True",
+                  "targetNodeId": "3",
+                  "targetConnector": "Вход"
+                }
+              ]
+            },
+            "id": "1",
+            "x": 320,
+            "y": 80
+          },
+          {
+            "type": "End",
+            "id": "2",
+            "x": 816,
+            "y": 80
+          }
+        ],
+        "connections": [
+          {
+            "sourceNodeId": "0",
+            "sourceConnector": "Выход",
+            "targetNodeId": "1",
+            "targetConnector": "In"
+          },
+          {
+            "sourceNodeId": "1",
+            "sourceConnector": "True",
+            "targetNodeId": "2",
+            "targetConnector": "Вход"
+          }
+        ]
+      },
+      "id": "0",
+      "x": 80,
+      "y": 80
+    }
+  ],
+  "connections": []
+}

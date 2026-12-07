@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using System.Linq;
@@ -375,6 +376,20 @@ public partial class GraphEditorView : UserControl, IDisposable
         items.Add(Action("Снять выделение", OnClearSelectionClick));
         items.Add(new Separator());
         items.Add(Action("Копировать", OnCopyNodesClick, vm.CanEditGraph && vm.SelectedNodes.Count > 0));
+        if (!vm.IsTraining && connection == null)
+        {
+            var selection = vm.TemplateSelection(node);
+            if (selection.Length > 0)
+            {
+                var caption = selection is [CompositeNodeViewModel] ? "Сохранить как шаблон…" : "Создать шаблон из выделения…";
+                items.Add(Action(caption, async (_, _) =>
+                    await SubtestEditorView.SaveSelectionAsync(this, vm, selection), vm.CanEditGraph));
+            }
+            else if (vm.ShowSaveNestedGraph)
+                items.Add(Action("Сохранить как шаблон…", async (_, _) =>
+                    await SubtestEditorView.OpenAsync(this, vm, vm.CurrentComposite, saveAction: vm.CurrentComposite == null),
+                    vm.CanEditGraph));
+        }
         items.Add(Action("Вставить", OnPasteNodesClick, vm.CanPaste));
         items.Add(Action("Дублировать", OnDuplicateNodesClick, vm.CanEditGraph && vm.SelectedNodes.Count > 0));
         items.Add(Action("Удалить", OnDeleteSelectionClick, vm.CanEditGraph &&
@@ -410,7 +425,13 @@ public partial class GraphEditorView : UserControl, IDisposable
 
     private void OnDropNode(object? sender, DragEventArgs e)
     {
-        if (e.Data.Get("NodeType") is string nodeType && DataContext is TestViewModel vm)
+        if (DataContext is not TestViewModel vm) return;
+        if (e.Data.Get("SubtestTemplate") is string id)
+        {
+            vm.InsertSubtest(id, Editor.GetLocationInsideEditor(e));
+            e.Handled = true;
+        }
+        else if (e.Data.Get("NodeType") is string nodeType)
         {
             var location = Editor.GetLocationInsideEditor(e);
             vm.AddNodeAtLocation(nodeType, location);
@@ -547,6 +568,13 @@ public partial class GraphEditorView : UserControl, IDisposable
             if (ReferenceEquals(field.DataContext, vm) && !field.IsKeyboardFocusWithin)
                 field.SetCurrentValue(AutoCompleteBox.TextProperty, vm.ProfileDescription);
         }, DispatcherPriority.Background);
+    }
+
+    private void OnWriteAddressSelected(object? sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ListBox list && e.AddedItems.Count > 0 &&
+            list.FindLogicalAncestorOfType<Avalonia.Controls.Primitives.Popup>() is { IsOpen: true } popup)
+            popup.SetCurrentValue(Avalonia.Controls.Primitives.Popup.IsOpenProperty, false);
     }
 
     public void OnProfileFieldLostFocus(object? sender, Avalonia.Interactivity.RoutedEventArgs e)

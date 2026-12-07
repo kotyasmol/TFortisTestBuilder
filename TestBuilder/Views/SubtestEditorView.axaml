@@ -1,0 +1,19 @@
+<views:WorkspacePage xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:TestBuilder.Views" xmlns:editor="using:TestBuilder.Views.TestViews"
+    x:Class="TestBuilder.Views.SubtestEditorView" Title="Новый шаблон"
+    Background="{DynamicResource AppBackgroundBrush}">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="16">
+    <Grid ColumnDefinitions="*,2*" RowDefinitions="Auto,Auto" Margin="0,0,0,12">
+      <TextBlock Text="Название в библиотеке" />
+      <TextBox Grid.Row="1" Name="NameInput" MaxLength="120" Watermark="Название шаблона" />
+      <TextBlock Grid.Column="1" Name="DescriptionLabel" Text="Описание" Margin="12,0,0,0" />
+      <TextBox Grid.Column="1" Grid.Row="1" Name="DescriptionInput" Margin="12,0,0,0" Watermark="Какие параметры нужно настроить" />
+    </Grid>
+    <ContentControl Name="Body" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" Margin="0,12,0,0">
+      <TextBlock Name="ErrorText" Foreground="{DynamicResource DangerTextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" />
+      <Button Grid.Column="1" Content="Отмена" Name="CancelButton" Click="OnCancel" Margin="0,0,8,0" />
+      <Button Grid.Column="2" Content="Сохранить шаблон" Name="SaveButton" Click="OnSave" />
+    </Grid>
+  </Grid>
+</views:WorkspacePage>

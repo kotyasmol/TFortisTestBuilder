@@ -96,7 +96,7 @@ public class ProfileCopyTests
     }
 
     [Fact]
-    public async Task CopyThenSelectAnotherModelAndSave_AdaptsOnlyTheCopyAndPersistsReviewNotes()
+    public async Task CopyThenSelectAnotherModelAndSave_AdaptsOnlyTheCopy()
     {
         using var files = new ProfileFolder();
         var json = File.ReadAllText(TestProfilePaths.Find("PSW+UPS-Box 8x2Pro · Параллельная проверка с SFP · 11.11.26.json"));
@@ -113,10 +113,9 @@ public class ProfileCopyTests
         Assert.NotEqual(sourcePath, copyPath);
         Assert.Contains("PSW-2G8F+Box", Path.GetFileName(copyPath));
         var copyJson = File.ReadAllText(copyPath);
-        Assert.Contains("modelReview", copyJson);
+        Assert.DoesNotContain("modelReview", copyJson);
         GraphSerializer.Deserialize(copyJson, vm);
         Assert.Equal("PSW-2G8F+Box", vm.RootGraph.DeviceModel);
-        Assert.True(vm.HasModelReview);
         Assert.Equal(json, File.ReadAllText(sourcePath));
         Assert.False(bus.IsConnected);
     }

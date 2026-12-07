@@ -72,15 +72,16 @@ public class LauncherOptionsTests
         Assert.Empty(options.UserName);
     }
 
-    [Fact]
-    public async Task SerialRequest_UsesLegacyHeadersThroughHttpService()
+    [Theory]
+    [InlineData("https://server.example/api/Api.svc/getSerialNum?devType=PSW")]
+    [InlineData("https://server.example/?getSerialNum=1&devType=PSW")]
+    public async Task SerialRequest_UsesLegacyHeadersThroughHttpService(string url)
     {
         using var handler = new CaptureHandler();
         using var client = new HttpClient(handler);
         using var service = new HttpRequestService(client, configureRequest: request =>
             LauncherServerClient.ApplyHeaders(request, "test-session", "https://server.example"));
-        var result = await service.GetAsync("https://server.example/api/Api.svc/getSerialNum?devType=PSW",
-            TimeSpan.FromSeconds(1), CancellationToken.None);
+        var result = await service.GetAsync(url, TimeSpan.FromSeconds(1), CancellationToken.None);
         Assert.True(result.IsSuccessStatusCode);
         Assert.Equal("SGUID=session_id=test-session&login=", handler.Cookie);
         Assert.Equal("ftstand", handler.UserAgent);
@@ -116,6 +117,9 @@ public class LauncherOptionsTests
     [InlineData("https://other.example/api/Api.svc/getSerialNum")]
     [InlineData("http://server.example/api/Api.svc/getSerialNum")]
     [InlineData("https://server.example/test.shtml")]
+    [InlineData("https://other.example/?getSerialNum=1&devType=PSW")]
+    [InlineData("https://server.example/test.shtml?getSerialNum=1")]
+    [InlineData("https://server.example/?getSerialNum=10")]
     public void Session_IsNotAttachedToDutOrOtherOriginOrUnrelatedEndpoint(string url)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);

@@ -16,6 +16,7 @@ internal sealed record ProfileCatalogImport(string Json, EquipmentModel? Expecte
         Func<CatalogImportConflict, Task<CatalogImportChoice>>? resolve)
     {
         var root = JsonNode.Parse(json, new JsonNodeOptions { PropertyNameCaseInsensitive = true })!.AsObject();
+        var removedRetiredFields = GraphSerializer.RemoveRetiredNodeFields(root);
         var incoming = root["catalogModel"]?.Deserialize<EquipmentModel>(EquipmentCatalog.JsonOptions);
         var catalog = EquipmentCatalog.Load(folder);
         var current = incoming != null ? catalog.Resolve(incoming.Id, null)
@@ -24,7 +25,7 @@ internal sealed record ProfileCatalogImport(string Json, EquipmentModel? Expecte
         {
             if (root["useCatalogSerials"]?.GetValue<bool>() == true && current == null)
                 throw new InvalidDataException("В JSON нет карточки изделия, и её нет в справочнике этого компьютера. На исходном компьютере выберите «Экспорт профиля» и импортируйте полученный JSON.");
-            return new(json, null, null, false);
+            return new(removedRetiredFields ? root.ToJsonString(EquipmentCatalog.JsonOptions) : json, null, null, false);
         }
         var chosen = incoming;
         if (current != null && !ProfileCatalogLink.Equivalent(current, incoming))

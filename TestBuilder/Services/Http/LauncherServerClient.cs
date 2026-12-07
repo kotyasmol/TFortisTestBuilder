@@ -22,6 +22,7 @@ public static class LauncherServerClient
         // Never send launcher credentials to the DUT or to an alternative server from a profile.
         if (!ServerBaseUrlResolver.IsSameHttpOrigin(target, serverBaseUrl) ||
             !(target.AbsolutePath.TrimEnd('/').EndsWith("/getSerialNum", StringComparison.OrdinalIgnoreCase) ||
+              ServerBaseUrlResolver.IsSerialNumberQueryEndpoint(target) ||
               target.AbsolutePath.TrimEnd('/').EndsWith("/getdevicehistorylist", StringComparison.OrdinalIgnoreCase))) return;
         request.Headers.TryAddWithoutValidation("User-Agent", "ftstand");
         request.Headers.TryAddWithoutValidation("Cookie", $"SGUID=session_id={validated.SessionId}&login=");

@@ -89,7 +89,7 @@
                   Classes="nodeColorTrigger nodeHeaderAction"
                   Theme="{StaticResource NodeHeaderButtonTheme}" Width="24" Height="24" MinWidth="24" MinHeight="24" Padding="4"
                   Background="Transparent" Foreground="{Binding NodeHeaderTextBrush}"
-                  ToolTip.Tip="{Binding ColorHint}" AutomationProperties.Name="Цвет и проверка ноды"
+                  ToolTip.Tip="{Binding ColorHint}" AutomationProperties.Name="Цвет ноды"
                   IsEnabled="{Binding $parent[testviews:GraphEditorView].((vm:TestViewModel)DataContext).CanEditGraph}">
             <Path Width="16" Height="16" Stretch="Uniform" Stroke="{Binding NodeHeaderTextBrush}" StrokeThickness="1.8"
                    StrokeLineCap="Round"
@@ -102,11 +102,8 @@
                         BorderThickness="1"
                         CornerRadius="8">
                   <StackPanel Spacing="8" MaxWidth="340" IsEnabled="{Binding #ColorPickerTrigger.IsEnabled}">
-                    <TextBlock Text="{Binding ModelReviewText}" IsVisible="{Binding HasModelReview}" TextWrapping="Wrap" />
-                    <Button Content="{Binding ConfirmModelReviewCaption}" IsVisible="{Binding CanConfirmModelReview}"
-                            Command="{Binding AcknowledgeModelReviewCommand}" />
                     <Button Content="Автоматический цвет" Command="{Binding ResetColorCommand}"
-                            ToolTip.Tip="Голубой — обычная нода, красный — обработка ошибки, жёлтый — проверить после смены модели." />
+                            ToolTip.Tip="Голубой — обычная нода, красный — обработка ошибки." />
                     <UniformGrid Columns="4">
                     <Button Classes="nodeColorChoice colorSwatch" Background="#38BDF8" ToolTip.Tip="Голубой" Command="{Binding SelectColorCommand}" CommandParameter="blue" />
                     <Button Classes="nodeColorChoice colorSwatch" Background="#14B8A6" ToolTip.Tip="Бирюзовый" Command="{Binding SelectColorCommand}" CommandParameter="turquoise" />
@@ -125,6 +122,16 @@
         <StackPanel Spacing="4">
           <Border IsVisible="{Binding IsRunStart}" HorizontalAlignment="Left" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource UiCornerRadius}" Padding="6,3">
             <TextBlock Text="{Binding RunStartLabel}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="Bold" />
+          </Border>
+          <Border IsVisible="{Binding HasMissingMigrationSettings}" Background="#FEF3C7"
+                  CornerRadius="{StaticResource UiCornerRadius}" Padding="6,3" HorizontalAlignment="Left">
+            <TextBlock Text="{Binding MigrationSettingsMessage}" MaxWidth="300" TextWrapping="Wrap"
+                       Foreground="#422006" FontWeight="SemiBold" FontSize="{StaticResource FontCaption}" />
+          </Border>
+          <Border IsVisible="{Binding HasMigrationInBody}" Background="#FEF3C7" HorizontalAlignment="Left"
+                  CornerRadius="{StaticResource UiCornerRadius}" Padding="6,3">
+            <TextBlock Text="Внутри есть ноды для обновления" TextWrapping="Wrap" Foreground="#422006"
+                       FontWeight="SemiBold" FontSize="{StaticResource FontCaption}" />
           </Border>
         <TextBlock Text="{Binding DisplayTitle}"
                    MaxWidth="320"
@@ -357,13 +364,6 @@
             </Button>
             <TextBlock Text="{Binding ViewportZoom, ElementName=Editor, StringFormat={}{0:0%}}" VerticalAlignment="Center" Margin="2,0,0,4" />
           </StackPanel>
-          <Button IsVisible="{Binding HasModelReview}" Content="{Binding ModelReviewSummary}"
-                  Background="#FDE68A" Foreground="#422006" Margin="0,0,0,4"
-                  ToolTip.Tip="Жёлтые ноды требуют проверки после смены модели. Нажмите значок цвета в заголовке ноды для пояснения и подтверждения.">
-            <Button.Flyout><Flyout><ScrollViewer MaxHeight="420" Width="460">
-              <TextBlock Text="{Binding ModelReviewDetails}" TextWrapping="Wrap" />
-            </ScrollViewer></Flyout></Button.Flyout>
-          </Button>
         </WrapPanel>
         <Border Grid.Row="3" IsVisible="{Binding HasPartialRun}" Background="{DynamicResource PrimarySoftBrush}"
                 CornerRadius="8" Padding="10" Margin="0,4,0,0">
@@ -454,6 +454,50 @@
               </DataTemplate>
             </views:NodeTemplateSelector.DefaultTemplate>
 
+            <views:NodeTemplateSelector.LegacyNodeTemplate>
+              <DataTemplate x:DataType="stepvm:LegacyNodeViewModel">
+                <nodify:Node Header="{Binding}" Input="{Binding Input}" Output="{Binding Output}"
+                             Classes="ModbusNode"
+                             Background="{DynamicResource NodeBackgroundBrush}"
+                             Foreground="{DynamicResource TextPrimaryBrush}"
+                             HeaderBrush="{Binding MigrationBrush}" BorderBrush="{Binding MigrationBrush}"
+                             BorderThickness="4" CornerRadius="8">
+                  <nodify:Node.HeaderTemplate>
+                    <DataTemplate x:DataType="stepvm:LegacyNodeViewModel">
+                      <StackPanel Spacing="3">
+                        <TextBlock Text="Требуется обновление" FontWeight="Bold" Foreground="{Binding MigrationHeaderTextBrush}" />
+                        <TextBlock Text="{Binding DisplayTitle}" TextWrapping="Wrap" MaxWidth="320"
+                                   Foreground="{Binding MigrationHeaderTextBrush}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </nodify:Node.HeaderTemplate>
+                  <nodify:Node.InputConnectorTemplate>
+                    <DataTemplate x:DataType="vm:ConnectorViewModel">
+                      <nodify:NodeInput Header="{Binding DisplayTitle}" IsConnected="{Binding IsConnected, Mode=TwoWay}" Anchor="{Binding Anchor, Mode=OneWayToSource}" />
+                    </DataTemplate>
+                  </nodify:Node.InputConnectorTemplate>
+                  <nodify:Node.OutputConnectorTemplate>
+                    <DataTemplate x:DataType="vm:ConnectorViewModel">
+                      <nodify:NodeOutput Header="{Binding DisplayTitle}" IsConnected="{Binding IsConnected, Mode=TwoWay}" Anchor="{Binding Anchor, Mode=OneWayToSource}" />
+                    </DataTemplate>
+                  </nodify:Node.OutputConnectorTemplate>
+                  <StackPanel Margin="12" Width="305" Spacing="8">
+                    <TextBlock Text="Что изменилось" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Changes}" TextWrapping="Wrap" />
+                    <Expander Header="Исходные параметры" HorizontalAlignment="Stretch">
+                      <ScrollViewer MaxHeight="220">
+                        <SelectableTextBlock Text="{Binding OriginalParameters}" TextWrapping="Wrap" FontSize="{StaticResource FontCaption}" />
+                      </ScrollViewer>
+                    </Expander>
+                    <Button Name="MigrateNodeButton" Content="{Binding ReplacementCaption}" IsVisible="{Binding CanMigrate}"
+                            Command="{Binding $parent[testviews:GraphEditorView].((vm:TestViewModel)DataContext).MigrateLegacyNodeCommand}"
+                            CommandParameter="{Binding}"
+                            IsEnabled="{Binding $parent[testviews:GraphEditorView].((vm:TestViewModel)DataContext).CanEditGraph}" />
+                  </StackPanel>
+                </nodify:Node>
+              </DataTemplate>
+            </views:NodeTemplateSelector.LegacyNodeTemplate>
+
             <views:NodeTemplateSelector.ModbusWriteTemplate>
               <DataTemplate x:DataType="stepvm:ModbusWriteNodeViewModel">
                 <nodify:Node Header="{Binding}" HeaderTemplate="{StaticResource NodeHeaderHelpTemplate}"
@@ -488,48 +532,61 @@
                               ToolTip.Tip="Регистры хранения (Holding) принимают числа 0–65535. Дискретные выходы (Coil) принимают 0 или 1. Выбирайте тип по карте оборудования." />
                     <TextBlock IsVisible="{Binding HasReadOnlyArea}" Text="Сохранённый тип доступен только для чтения. Выберите тип для записи."
                                TextWrapping="Wrap" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource DangerTextBrush}" />
-                    <Grid ColumnDefinitions="108,64,*">
+                    <Grid ColumnDefinitions="108,*">
                       <TextBlock Grid.Column="0" Text="Адрес устройства:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" x:Name="WriteDeviceAddressInput" Text="{Binding SlaveIdText}"
-                               IsEnabled="{Binding !UseCurrentSlaveId}" FontSize="{StaticResource FontCaption}"
-                               AutomationProperties.Name="Адрес устройства"
-                               ToolTip.Tip="Числовой адрес устройства на линии Modbus. Список берётся из оборудования профиля или подключённого стенда." />
-                      <ComboBox Grid.Column="2" x:Name="WriteDevicePicker" Margin="4,0,0,0"
-                                IsVisible="{Binding ShowDeviceSelector}" IsEnabled="{Binding !UseCurrentSlaveId}"
-                                ItemsSource="{Binding DeviceChoices}" SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
-                                PlaceholderText="Из списка"
-                                FontSize="{StaticResource FontCaption}" HorizontalAlignment="Stretch"
-                                AutomationProperties.Name="Выбрать устройство Modbus">
-                        <ComboBox.ItemTemplate>
-                          <DataTemplate x:DataType="stepvm:ModbusDeviceChoice">
-                            <TextBlock Text="{Binding}" ToolTip.Tip="{Binding}" TextTrimming="CharacterEllipsis" FontSize="{StaticResource FontCaption}" />
-                          </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                      </ComboBox>
+                               FontSize="{StaticResource FontCaption}" AutomationProperties.Name="Адрес устройства"
+                               IsEnabled="{Binding !UseCurrentSlaveId}" ToolTip.Tip="{Binding SelectedDevice}">
+                        <TextBox.InnerRightContent>
+                          <ToggleButton x:Name="WriteDeviceListButton" Content="⌄" IsVisible="{Binding ShowDeviceSelector}"
+                                        Padding="6,0" Background="Transparent" BorderThickness="0"
+                                        AutomationProperties.Name="Список устройств Modbus" />
+                        </TextBox.InnerRightContent>
+                      </TextBox>
+                      <Popup x:Name="WriteDevicePopup" Placement="Bottom" IsLightDismissEnabled="True"
+                             PlacementTarget="{Binding #WriteDeviceAddressInput}" IsOpen="{Binding #WriteDeviceListButton.IsChecked, Mode=TwoWay}">
+                        <Border Background="{DynamicResource NodeBackgroundBrush}" BorderBrush="{DynamicResource TextSecondaryBrush}"
+                                BorderThickness="1" CornerRadius="{StaticResource UiCornerRadius}">
+                          <ListBox ItemsSource="{Binding DeviceChoices}" SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
+                                   MinWidth="172" MaxWidth="340" MaxHeight="240" SelectionChanged="OnWriteAddressSelected">
+                            <ListBox.ItemTemplate>
+                              <DataTemplate x:DataType="stepvm:ModbusDeviceChoice">
+                                <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding}" />
+                              </DataTemplate>
+                            </ListBox.ItemTemplate>
+                          </ListBox>
+                        </Border>
+                      </Popup>
                     </Grid>
 
                     <CheckBox
                               IsChecked="{Binding UseCurrentSlaveId}"
                               FontSize="{StaticResource FontCaption}" ><TextBlock Text="Устройство из цикла" TextWrapping="Wrap" /></CheckBox>
 
-                    <Grid ColumnDefinitions="108,64,*">
+                    <Grid ColumnDefinitions="108,*">
                       <TextBlock Grid.Column="0" Text="Адрес регистра:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,8,0" />
-                      <TextBox Grid.Column="1" IsVisible="{Binding ShowAddressTextBox}"
-                               Text="{Binding AddressText}" FontSize="{StaticResource FontCaption}"
-                               AutomationProperties.Name="Адрес регистра" />
-                      <ComboBox Grid.Column="2" Margin="4,0,0,0"
-                                IsVisible="{Binding ShowRegisterSelector}"
-                                ItemsSource="{Binding AvailableRegisters}"
-                                SelectedItem="{Binding SelectedRegister}"
-                                FontSize="{StaticResource FontCaption}"
-                                HorizontalAlignment="Stretch" PlaceholderText="Из списка"
-                                AutomationProperties.Name="Выбрать регистр">
-                        <ComboBox.ItemTemplate>
-                          <DataTemplate>
-                            <TextBlock Text="{Binding}" ToolTip.Tip="{Binding}" TextTrimming="CharacterEllipsis" FontSize="{StaticResource FontCaption}" />
-                          </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                      </ComboBox>
+                      <TextBox Grid.Column="1" x:Name="WriteRegisterAddressInput" Text="{Binding AddressText}"
+                               FontSize="{StaticResource FontCaption}" AutomationProperties.Name="Адрес регистра">
+                        <TextBox.InnerRightContent>
+                          <ToggleButton x:Name="WriteRegisterListButton" Content="⌄" IsVisible="{Binding ShowRegisterSelector}"
+                                        Padding="6,0" Background="Transparent" BorderThickness="0"
+                                        AutomationProperties.Name="Список регистров" />
+                        </TextBox.InnerRightContent>
+                      </TextBox>
+                      <Popup x:Name="WriteRegisterPopup" Placement="Bottom" IsLightDismissEnabled="True"
+                             PlacementTarget="{Binding #WriteRegisterAddressInput}" IsOpen="{Binding #WriteRegisterListButton.IsChecked, Mode=TwoWay}">
+                        <Border Background="{DynamicResource NodeBackgroundBrush}" BorderBrush="{DynamicResource TextSecondaryBrush}"
+                                BorderThickness="1" CornerRadius="{StaticResource UiCornerRadius}">
+                          <ListBox ItemsSource="{Binding AvailableRegisters}" SelectedItem="{Binding SelectedRegister, Mode=TwoWay}"
+                                   MinWidth="172" MaxWidth="340" MaxHeight="240" SelectionChanged="OnWriteAddressSelected">
+                            <ListBox.ItemTemplate>
+                              <DataTemplate>
+                                <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding}" />
+                              </DataTemplate>
+                            </ListBox.ItemTemplate>
+                          </ListBox>
+                        </Border>
+                      </Popup>
                     </Grid>
                     <SelectableTextBlock Text="{Binding RegisterDescription}" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RegisterDescription}"
                                          FontSize="{StaticResource FontCaption}" TextWrapping="Wrap"
@@ -550,6 +607,14 @@
                     <CheckBox
                               IsChecked="{Binding VerifyWrite}"
                               FontSize="{StaticResource FontCaption}" ToolTip.Tip="Прочитать значение после записи и сравнить с заданным."><TextBlock Text="Проверить запись" TextWrapping="Wrap" /></CheckBox>
+                    <Grid ColumnDefinitions="108,*" IsVisible="{Binding VerifyWrite}">
+                      <TextBlock Text="Пауза перед проверкой, мс" VerticalAlignment="Center" TextWrapping="Wrap"
+                                 FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0" />
+                      <NumericUpDown Grid.Column="1" x:Name="WriteVerifyDelayInput" Value="{Binding VerifyDelayMs, Mode=TwoWay}"
+                                     Minimum="0" Maximum="2147483647" Increment="100" FormatString="0" ParsingNumberStyle="Integer"
+                                     FontSize="{StaticResource FontCaption}" AutomationProperties.Name="Пауза перед проверкой, мс"
+                                     ToolTip.Tip="Пауза от успешной записи до первого чтения регистра." />
+                    </Grid>
                     <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
@@ -692,7 +757,8 @@
                       <TextBox Grid.Column="1"
                                Text="{Binding CpuIdVariableName}"
                                FontSize="{StaticResource FontCaption}"
-                               Watermark="Dut.cpu_id" />
+                               Watermark="Пусто — запрос без CPU ID"
+                               ToolTip.Tip="Оставьте поле пустым, если сервер выдаёт следующий номер без CPU ID. Для запроса по ID укажите имя переменной, например Dut.cpu_id." />
                     </Grid>
 
                     <Grid ColumnDefinitions="96,*">
@@ -1147,17 +1213,31 @@
                     </StackPanel>
                     <CheckBox Content="Дождаться подключения" IsChecked="{Binding ConnectOnly}" ToolTip.Tip="Ждать появления USB-UART и открыть порт без отправки команд" />
                     <StackPanel IsVisible="{Binding !ConnectOnly}" Spacing="6">
-                    <TextBlock Text="Команда" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding Command}" AcceptsReturn="True" MinHeight="60" />
-                    <TextBlock Text="Маркер конца (пусто — тишина)" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding ResponseTerminator}" />
-                    <TextBlock Text="Тишина, мс" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding QuietMs}" />
-                    <TextBlock Text="Переменная ответа" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding OutputVariableName}" />
+                      <ComboBox Name="SerialConsoleModePicker" SelectedIndex="{Binding ModeIndex, Mode=TwoWay}"
+                                HorizontalAlignment="Stretch" AutomationProperties.Name="Режим обмена">
+                        <ComboBoxItem Content="Отправить и прочитать ответ" />
+                        <ComboBoxItem Content="Только отправить" />
+                        <ComboBoxItem Content="Дождаться строки" />
+                      </ComboBox>
+                      <StackPanel IsVisible="{Binding ShowsCommand}" Spacing="6">
+                        <TextBlock Text="Команда" TextWrapping="Wrap" />
+                        <TextBox Text="{Binding Command}" AcceptsReturn="True" MinHeight="60" />
+                      </StackPanel>
+                      <StackPanel IsVisible="{Binding ShowsResponse}" Spacing="6">
+                        <TextBlock Text="{Binding MarkerLabel}" TextWrapping="Wrap" />
+                        <TextBox Text="{Binding ResponseTerminator}" />
+                        <StackPanel IsVisible="{Binding ShowsQuietTime}" Spacing="6">
+                          <TextBlock Text="Тишина, мс" />
+                          <TextBox Text="{Binding QuietMs}" />
+                        </StackPanel>
+                        <TextBlock Text="Переменная ответа" TextWrapping="Wrap" />
+                        <TextBox Text="{Binding OutputVariableName}" />
+                      </StackPanel>
                     </StackPanel>
-                    <TextBlock Text="Время ожидания, мс" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding TimeoutMs}" />
+                    <StackPanel IsVisible="{Binding ShowsTimeout}" Spacing="6">
+                      <TextBlock Text="Время ожидания, мс" TextWrapping="Wrap" />
+                      <TextBox Text="{Binding TimeoutMs}" />
+                    </StackPanel>
                     <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>

@@ -27,13 +27,14 @@ public class FreshUserJourneyTests
 
     [Theory]
     [InlineData(false)] [InlineData(true)]
-    public async Task SwitchingToBoardUsesPortableFormatsAndFlagsAnUnreadableCatalog(bool corrupt)
+    public async Task SwitchingToBoardFallsBackToBuiltInFormatWhenCatalogIsUnreadable(bool corrupt)
     {
         using var session = HeadlessUnitTestSession.StartNew(typeof(GraphEditorViewTests));
         await session.Dispatch(() =>
         {
             using var clean = new CleanWorkstation();
             var boardFormat = LabelTemplateCatalog.Defaults().Single(t => !t.UseShortSerial && t.Language == "EPL");
+            var defaultWidth = boardFormat.WidthDots;
             boardFormat.WidthDots = 700;
             var path = LabelTemplateStore.LocalPath(clean.Profiles);
             LabelTemplateStore.Save(path, new[] { boardFormat });
@@ -45,8 +46,7 @@ public class FreshUserJourneyTests
             vm.Nodes.Add(print);
             vm.SelectedEquipmentModel = vm.EquipmentModels.First(m => m.RtlReport != null);
             Assert.Equal("EPL", print.LabelTemplate!.Language); Assert.False(print.UseQtProZplFormat);
-            if (corrupt) Assert.Contains("Не удалось прочитать каталог макетов", print.ModelReview!.Message);
-            else Assert.Equal(700, print.LabelTemplate.WidthDots);
+            Assert.Equal(corrupt ? defaultWidth : 700, print.LabelTemplate.WidthDots);
         }, CancellationToken.None);
     }
 

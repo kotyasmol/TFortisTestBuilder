@@ -277,18 +277,14 @@ public partial class TestViewModel
             }
             _history.Execute(RootGraph, new ProfileMetadataCommand(() =>
             {
-                using var batch = _nodePresentation.Defer();
                 Set(value.Id, value.Name, ComposeProfileName(value.Name, description), description, kind, useCatalog, sameModel ? oldVariant : 0, value);
                 adaptation?.Apply();
-                _nodePresentation.Refresh();
             }, () =>
             {
-                using var batch = _nodePresentation.Defer();
                 adaptation?.Undo();
                 Set(oldId, oldName, oldTitle, oldDescription, oldKind, oldUseCatalog, oldVariant, oldCard);
-                _nodePresentation.Refresh();
             }));
-            if (adaptation != null) StatusMessage = "Данные изделия обновлены из справочника. Проверьте жёлтые ноды перед запуском.";
+            if (adaptation != null) StatusMessage = "Данные изделия обновлены из справочника.";
         }
     }
     private void LoadEquipmentCatalog(string folder)

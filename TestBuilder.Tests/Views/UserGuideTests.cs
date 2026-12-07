@@ -128,9 +128,35 @@ public class UserGuideTests
             Assert.DoesNotContain(UserGuide.Search("IPv4 и DNS", "Справочник нод"), a => a.Id == "network");
             Assert.Contains(UserGuide.Search("PROD", "Каталог и хранение данных"), a => a.Id == "catalog-to-prod");
             Assert.DoesNotContain(UserGuide.Search("PROD", "Справочник нод"), a => a.Id == "catalog-to-prod");
+            const string serialNodeId = "GetSerialNumberFromServerNodeViewModel";
+            Assert.Contains(UserGuide.Search("без CPU ID", "Справочник нод"), a => a.Id == serialNodeId);
+            Assert.DoesNotContain(UserGuide.Search("без CPU ID", "Серийные номера и отчёты"), a => a.Id == serialNodeId);
+            const string consoleNodeId = "SerialConsoleNodeViewModel";
+            Assert.Contains(UserGuide.Search("ответ не пришёл", "Справочник нод"), a => a.Id == consoleNodeId);
+            Assert.DoesNotContain(UserGuide.Search("ответ не пришёл", "Оборудование и Modbus"), a => a.Id == consoleNodeId);
+            const string writeDelayLabel = "Пауза перед проверкой, мс";
+            Assert.Contains(UserGuide.Search(writeDelayLabel, "Справочник нод"), a => a.Id == "ModbusWriteNodeViewModel");
+            Assert.Empty(UserGuide.Search(writeDelayLabel, "Оборудование и Modbus"));
+            var library = Assert.Single(UserGuide.Search("Мои шаблоны", "Редактор и граф"), a => a.Id == "ready-subtests");
+            Assert.DoesNotContain(UserGuide.Search("Мои шаблоны", "Профили"), a => a.Id == library.Id);
+            foreach (var libraryTerm in new[] { "Общие шаблоны", "Документы → TFortisTestBuilder → Мои шаблоны", "Сохранить как шаблон…", "Устройство из цикла", "Импорт…",
+                "Новый шаблон", "Мин. и макс. по устройствам", "Экспортировать шаблон в JSON" })
+                Assert.Contains(libraryTerm, library.BodyText);
+            Assert.Contains(UserGuide.Search("Создать шаблон из выделения", "Редактор и граф"), a => a.Id == library.Id);
+            Assert.Contains(UserGuide.Search("Переименовать шаблон", "Редактор и граф"), a => a.Id == library.Id);
+            const string migrationArticle = "profile-node-migration";
+            Assert.Contains(UserGuide.Search("Исходные параметры", "Профили"), a => a.Id == migrationArticle);
+            Assert.DoesNotContain(UserGuide.Search("Исходные параметры", "Справочник нод"), a => a.Id == migrationArticle);
             Assert.Equal(UserGuide.All.Count, UserGuide.Search("   ").Length);
 
             var html = UserGuide.ExportHtml();
+            Assert.Contains("/?getSerialNum=1&devType=PSW-2G", WebUtility.HtmlDecode(html));
+            Assert.Contains("даже если ответ не пришёл до таймаута", WebUtility.HtmlDecode(html));
+            Assert.Contains(writeDelayLabel, WebUtility.HtmlDecode(html));
+            Assert.Contains("id=\"ready-subtests\"", html);
+            Assert.Contains("Создать шаблон из выделения…", WebUtility.HtmlDecode(html));
+            Assert.Contains("Переименовать шаблон", WebUtility.HtmlDecode(html));
+            Assert.Contains($"id=\"{migrationArticle}\"", html);
             var ids = Regex.Matches(html, "id=\"([^\"]+)\"").Select(m => WebUtility.HtmlDecode(m.Groups[1].Value)).ToArray();
             Assert.Equal(ids.Length, ids.Distinct().Count());
             var links = Regex.Matches(html, "href=\"#([^\"]+)\"").Select(m => WebUtility.HtmlDecode(m.Groups[1].Value)).ToArray();

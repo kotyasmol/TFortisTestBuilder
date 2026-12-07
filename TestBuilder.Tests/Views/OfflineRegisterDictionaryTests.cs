@@ -1,11 +1,14 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using TestBuilder.Domain.Modbus;
 using TestBuilder.Services;
 using TestBuilder.Services.Modbus;
+using TestBuilder.Tests.Support;
 using TestBuilder.ViewModels;
 using TestBuilder.ViewModels.Graphs;
 using TestBuilder.ViewModels.StepVM;
@@ -32,7 +35,6 @@ public class OfflineRegisterDictionaryTests
         Assert.Contains(wait.AvailableRegisters, r => r.Address == 1000 && r.IsReadOnly);
         write.Address = 65535;
         Assert.True(write.ShowRegisterSelector); // A known address is not required to browse the dictionary.
-        Assert.True(write.ShowAddressTextBox);
         Assert.Contains("описание отсутствует", write.RegisterDescription);
     });
 
@@ -55,7 +57,6 @@ public class OfflineRegisterDictionaryTests
         Assert.Contains("Измерение", wait.RegisterDescription);
         write.RegisterArea = ModbusArea.Input;
         Assert.Empty(write.AvailableRegisters);
-        Assert.True(write.ShowAddressTextBox);
         graph.Hardware = Map("Контроллер B");
         Assert.Contains("Контроллер B", wait.RegisterDescription);
         wait.SlaveId = 99;
@@ -103,7 +104,7 @@ public class OfflineRegisterDictionaryTests
     });
 
     [Fact]
-    public Task VisibleOfflineDropdown_SelectsAddress_AndNumericInputRemainsAvailable() => InSession(() =>
+    public Task SingleAddressFieldAcceptsManualInputAndListSelection_AndVerificationDelayPersists() => InSession(() =>
     {
         using var bus = new ModbusService();
         using var vm = new TestViewModel(bus, new SlaveManager(bus));
@@ -115,18 +116,44 @@ public class OfflineRegisterDictionaryTests
         try
         {
             window.Show(); Layout();
-            var dictionary = view.GetVisualDescendants().OfType<ComboBox>().Single(c => ReferenceEquals(c.ItemsSource, node.AvailableRegisters));
-            Assert.True(dictionary.IsEffectivelyVisible);
-            Assert.True(dictionary.IsEffectivelyEnabled);
-            dictionary.SelectedItem = node.AvailableRegisters.Single();
+            var address = view.GetVisualDescendants().OfType<TextBox>().Single(c => c.Name == "WriteRegisterAddressInput");
+            Assert.True(address.IsEffectivelyVisible);
+            Assert.True(address.Bounds.Width > 100);
+            address.Text = "65535";
+            Layout();
+            Assert.Equal(ushort.MaxValue, node.Address);
+
+            var listButton = Assert.IsType<ToggleButton>(address.InnerRightContent);
+            Assert.True(listButton.IsEffectivelyVisible);
+            var arrow = listButton.TranslatePoint(listButton.Bounds.Center - listButton.Bounds.Position, window)!.Value;
+            WorkspacePageTesting.MouseDown(window, arrow, MouseButton.Left);
+            WorkspacePageTesting.MouseUp(window, arrow, MouseButton.Left);
+            Layout();
+            var popup = Assert.IsType<Grid>(address.Parent).Children.OfType<Popup>().Single();
+            Assert.True(popup.IsOpen);
+            var list = Assert.IsType<ListBox>(Assert.IsType<Border>(popup.Child).Child);
+            list.SelectedItem = node.AvailableRegisters.Single();
             Layout();
             Assert.Equal((ushort)10, node.Address);
-            Assert.Equal("10", node.AddressText);
-            var address = view.GetVisualDescendants().OfType<TextBox>().Single(c => c.DataContext == node && c.Text == "10");
-            Assert.True(address.IsEffectivelyVisible);
-            Assert.True(address.Bounds.Width >= 50);
+            Assert.Equal("10", address.Text);
+            Assert.False(popup.IsOpen);
+
+            var delay = view.GetVisualDescendants().OfType<NumericUpDown>().Single(c => c.Name == "WriteVerifyDelayInput");
+            Assert.False(delay.IsEffectivelyVisible);
+            node.VerifyWrite = true;
+            Layout();
+            Assert.True(delay.IsEffectivelyVisible);
+            delay.Value = 350;
+            Layout();
+            Assert.Equal(350, node.VerifyDelayMs);
+            Assert.Equal(350, Assert.IsType<ModbusWriteNodeViewModel>(node.Clone()).VerifyDelayMs);
+            var json = GraphSerializer.Serialize(vm, "offline");
+            Assert.Contains("\"verifyDelayMs\": 350", json);
+            GraphSerializer.Deserialize(json, vm);
+            Assert.Equal(350, Assert.Single(vm.Nodes.OfType<ModbusWriteNodeViewModel>()).VerifyDelayMs);
+
             var screenshot = Environment.GetEnvironmentVariable("TFORTIS_REGISTER_SCREENSHOT");
-            if (!string.IsNullOrEmpty(screenshot)) { dictionary.IsDropDownOpen = true; Layout(); using var frame = window.CaptureRenderedFrame(); frame?.Save(screenshot); }
+            if (!string.IsNullOrEmpty(screenshot)) { Layout(); using var frame = window.CaptureRenderedFrame(); frame?.Save(screenshot); }
         }
         finally { window.Close(); }
         void Layout() { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(2); Dispatcher.UIThread.RunJobs(); }
@@ -148,16 +175,18 @@ public class OfflineRegisterDictionaryTests
         try
         {
             window.Show(); Layout();
-            var picker = view.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Name == "WriteDevicePicker");
-            var area = view.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Name == "WriteRegisterAreaInput");
             var input = view.GetVisualDescendants().OfType<TextBox>().Single(c => c.Name == "WriteDeviceAddressInput");
-            Assert.True(picker.IsEffectivelyVisible);
-            Assert.Equal("7 — Контроллер", picker.SelectedItem?.ToString());
+            var area = view.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Name == "WriteRegisterAreaInput");
+            var popup = Assert.IsType<Grid>(input.Parent).Children.OfType<Popup>().Single();
+            var list = Assert.IsType<ListBox>(Assert.IsType<Border>(popup.Child).Child);
+            Assert.True(input.IsEffectivelyVisible);
+            Assert.Equal("7", input.Text);
+            Assert.Equal("7 — Контроллер", list.SelectedItem?.ToString());
             Assert.Equal(new[] { ModbusArea.Holding, ModbusArea.Coil }, area.Items.OfType<ModbusArea>());
             Assert.Null(area.SelectedItem);
             Assert.Equal(ModbusArea.Input, node.RegisterArea);
 
-            picker.SelectedItem = picker.Items.OfType<ModbusDeviceChoice>().Single(c => c.SlaveId == 11);
+            list.SelectedItem = list.ItemsSource!.OfType<ModbusDeviceChoice>().Single(c => c.SlaveId == 11);
             Layout();
             Assert.Equal((byte)11, node.SlaveId);
             Assert.Equal("11", input.Text);
@@ -171,12 +200,11 @@ public class OfflineRegisterDictionaryTests
             input.Text = "7";
             Layout();
             Assert.Equal((byte)7, node.SlaveId);
-            Assert.Equal("7 — Контроллер", picker.SelectedItem?.ToString());
+            Assert.Equal("7", input.Text);
             Assert.Empty(node.AvailableRegisters);
 
             node.UseCurrentSlaveId = true;
             Layout();
-            Assert.False(picker.IsEffectivelyEnabled);
             Assert.False(input.IsEffectivelyEnabled);
             Assert.Equal((byte)7, node.SlaveId);
             Assert.False(bus.IsConnected);

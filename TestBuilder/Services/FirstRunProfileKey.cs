@@ -32,7 +32,7 @@ internal static class FirstRunProfileKey
             if (node["type"]?.GetValue<string>() is "Start (parallel v1)" or "Start (board v1)" or "Start (connections v1)" or "Start (actions v1)" or "Start (indicators v1)" or "Start (ping v1)" or "Start (action state v1)" or "Start (action labels v1)" or GraphSerializer.ReportStartType or GraphSerializer.CatalogSerialsStartType)
                 node["type"] = "Start";
             node.Remove("x"); node.Remove("y"); node.Remove("color"); node.Remove("boardElements");
-            node.Remove("useCustomColor"); node.Remove("modelReview");
+            node.Remove("useCustomColor");
             node.Remove("customName");
             node.Remove("operatorName");
             if (node["body"] is JsonObject body) StripLayout(body);

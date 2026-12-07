@@ -11,11 +11,14 @@ namespace TestBuilder.ViewModels.StepVM
 {
     public partial class ReadHttpVariableNodeViewModel : NodeViewModel
     {
-        [ObservableProperty] private string baseUrl = "http://192.168.0.1";
-        [ObservableProperty] private string endpoint = "/api/getUpsStatus";
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings))]
+        private string baseUrl = "http://192.168.0.1";
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings))]
+        private string endpoint = "/api/getUpsStatus";
         [ObservableProperty] private HttpResponseValueType responseType = HttpResponseValueType.Integer;
         [ObservableProperty] private int timeoutMs = 5000;
-        [ObservableProperty] private string outputVariableName = "Dut.value";
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings))]
+        private string outputVariableName = "Dut.value";
         [ObservableProperty] private bool failOnError = true;
 
         public IReadOnlyList<HttpResponseValueType> ResponseTypes { get; } =

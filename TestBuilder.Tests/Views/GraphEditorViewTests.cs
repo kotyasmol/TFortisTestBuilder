@@ -329,20 +329,20 @@ public class GraphEditorViewTests
                 vm.Nodes.Add(wait);
                 window.Show();
                 Layout(window);
-                var picker = view.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Name == "WriteDevicePicker");
                 var input = view.GetVisualDescendants().OfType<TextBox>().Single(c => c.Name == "WriteDeviceAddressInput");
+                var list = Assert.IsType<Avalonia.Controls.Primitives.ToggleButton>(input.InnerRightContent);
                 for (var i = 0; i < 2; i++)
                 {
                     registry.SyncSlaves(new());
                     registry.NotifyConnected(true);
                     Layout(window);
-                    Assert.False(picker.IsEffectivelyVisible);
+                    Assert.False(list.IsEffectivelyVisible);
                     Assert.True(input.IsEffectivelyVisible);
                     registry.SyncSlaves(new() { slave });
                     Layout(window);
                     AssertGraphVisible(view, 3);
-                    Assert.True(picker.IsEffectivelyVisible);
-                    Assert.Equal((byte)21, Assert.IsType<ModbusDeviceChoice>(picker.SelectedItem).SlaveId);
+                    Assert.True(list.IsEffectivelyVisible);
+                    Assert.Equal((byte)21, write.SelectedDevice?.SlaveId);
                     Assert.Equal("21", input.Text);
                     Assert.Same(slave, write.SelectedSlave);
                     Assert.Same(slave, check.SelectedSlave);
@@ -644,7 +644,7 @@ public class GraphEditorViewTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ModelReviewColorsAndConfirmationRenderInBothThemes(bool dark)
+    public async Task AutomaticAndManualNodeColorsRenderInBothThemes(bool dark)
     {
         using var session = HeadlessUnitTestSession.StartNew(typeof(GraphEditorViewTests));
         await session.Dispatch(() =>
@@ -655,11 +655,11 @@ public class GraphEditorViewTests
             using var vm = new TestViewModel(bus, new SlaveManager(bus)) { IsOperatorView = false };
             var start = new StartNodeViewModel { Location = new Point(80, 80) };
             var check = new CheckVariableEqualityNodeViewModel { Location = new Point(400, 80) };
-            var review = new DelayNodeViewModel { Location = new Point(900, 80), ModelReview = new("m", "Новая модель", "Проверьте время ожидания.") };
+            var success = new DelayNodeViewModel { Location = new Point(900, 80) };
             var error = new DelayNodeViewModel { Location = new Point(900, 420) };
-            vm.Nodes.Add(start); vm.Nodes.Add(check); vm.Nodes.Add(review); vm.Nodes.Add(error);
+            vm.Nodes.Add(start); vm.Nodes.Add(check); vm.Nodes.Add(success); vm.Nodes.Add(error);
             vm.Connections.Add(new(start.Output[0], check.Input[0]));
-            vm.Connections.Add(new(check.Output[0], review.Input[0]));
+            vm.Connections.Add(new(check.Output[0], success.Input[0]));
             vm.Connections.Add(new(check.Output[1], error.Input[0]));
             using var view = new GraphEditorView { DataContext = vm };
             var window = new Window { Width = 1440, Height = 900, Content = view };
@@ -670,31 +670,70 @@ public class GraphEditorViewTests
                 Color Header(object model) => ((ISolidColorBrush)Visual(model).HeaderBrush!).Color;
                 Assert.Equal(Color.Parse("#38BDF8"), Header(check));
                 Assert.Equal(Color.Parse("#EF4444"), Header(error));
-                Assert.Equal(Color.Parse("#EAB308"), Header(review));
+                Assert.Equal(Header(check), Header(success));
                 var folder = Environment.GetEnvironmentVariable("TESTBUILDER_LAYOUT_CAPTURES");
                 if (!string.IsNullOrEmpty(folder))
                 {
                     Directory.CreateDirectory(folder);
                     using var frame = WorkspacePageTesting.CaptureRenderedFrame(window);
-                    frame!.Save(Path.Combine(folder, $"model-review-{(dark ? "dark" : "light")}.png"));
+                    frame!.Save(Path.Combine(folder, $"node-colors-{(dark ? "dark" : "light")}.png"));
                 }
-                var trigger = Visual(review).GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ColorPickerTrigger");
+                var trigger = Visual(success).GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ColorPickerTrigger");
                 trigger.Flyout!.ShowAt(trigger); Layout(window);
                 var flyout = Assert.IsType<Avalonia.Controls.Flyout>(trigger.Flyout);
                 var content = Assert.IsType<Border>(flyout.Content);
-                var confirm = content.GetLogicalDescendants().OfType<Button>().Single(b => Equals(b.Content, "Нода проверена для этой модели"));
-                Assert.True(confirm.IsVisible); Assert.NotNull(confirm.Command);
-                Assert.Contains(content.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text?.Contains("Проверьте время") == true);
-                confirm.Command.Execute(confirm.CommandParameter); Layout(window);
-                Assert.Null(review.ModelReview); Assert.Equal(Header(check), Header(review));
-                Assert.False(confirm.IsVisible);
+                var green = content.GetLogicalDescendants().OfType<Button>().Single(b => Equals(b.CommandParameter, "green"));
+                Assert.NotNull(green.Command);
+                green.Command.Execute(green.CommandParameter); Layout(window);
+                Assert.Equal(Color.Parse("#22C55E"), Header(success));
                 flyout.Hide();
                 vm.UndoCommand.Execute(null); Layout(window);
-                Assert.Equal(Color.Parse("#EAB308"), Header(review));
+                Assert.Equal(Header(check), Header(success));
                 vm.IsTestRunning = true; Layout(window);
                 Assert.False(trigger.IsEnabled);
-                review.AcknowledgeModelReviewCommand.Execute(null);
-                Assert.NotNull(review.ModelReview);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task LegacyNodeShowsChangesAndTransfersValuesIntoTheReplacement()
+    {
+        using var session = HeadlessUnitTestSession.StartNew(typeof(GraphEditorViewTests));
+        await session.Dispatch(() =>
+        {
+            using var bus = new ModbusService();
+            using var vm = new TestViewModel(bus, new SlaveManager(bus)) { IsOperatorView = false };
+            GraphSerializer.Deserialize("""
+                {"nodes":[{"id":"old","type":"Get UPS Voltage","baseUrl":"http://192.168.10.77",
+                "outputVariableName":"Dut.battery","timeoutMs":720}]}
+                """, vm);
+            using var view = new GraphEditorView { DataContext = vm };
+            var window = new Window { Width = 1200, Height = 820, Content = view };
+            try
+            {
+                window.Show(); Layout(window);
+                var legacy = Assert.IsType<LegacyNodeViewModel>(Assert.Single(vm.Nodes));
+                var card = view.GetVisualDescendants().OfType<Node>().Single(n => ReferenceEquals(n.DataContext, legacy));
+                Assert.Contains(card.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Требуется обновление");
+                Assert.Contains(card.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == legacy.Changes);
+                Assert.Equal(Color.Parse("#F59E0B"), ((ISolidColorBrush)card.HeaderBrush!).Color);
+                var action = card.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "MigrateNodeButton");
+                Assert.True(action.IsEffectivelyEnabled);
+                Assert.True(action.Command!.CanExecute(action.CommandParameter));
+                action.Command.Execute(action.CommandParameter);
+                Layout(window);
+
+                var read = Assert.IsType<ReadHttpVariableNodeViewModel>(Assert.Single(vm.Nodes));
+                Assert.Equal("http://192.168.10.77", read.BaseUrl);
+                Assert.Empty(read.Endpoint);
+                var updatedCard = view.GetVisualDescendants().OfType<Node>().Single(n => ReferenceEquals(n.DataContext, read));
+                Assert.Contains(updatedCard.GetVisualDescendants().OfType<TextBlock>(),
+                    text => text.IsEffectivelyVisible && text.Text == read.MigrationSettingsMessage);
+                read.Endpoint = "/battery";
+                Layout(window);
+                Assert.DoesNotContain(updatedCard.GetVisualDescendants().OfType<TextBlock>(),
+                    text => text.IsEffectivelyVisible && text.Text?.Contains("Заполните после миграции") == true);
             }
             finally { window.Close(); }
         }, CancellationToken.None);

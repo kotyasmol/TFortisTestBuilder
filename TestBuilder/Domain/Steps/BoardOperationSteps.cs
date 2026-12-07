@@ -4,52 +4,83 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using TestBuilder.Domain.Execution;
+using TestBuilder.Domain.Modbus;
 using TestBuilder.Services;
 using TestBuilder.Services.Logging;
 
 namespace TestBuilder.Domain.Steps;
 
 public sealed class SerialConsoleStep(SerialConsoleOptions options, ISerialConsoleSession console, ILogger logger,
-    TestBuilder.Domain.Modbus.ConsoleDeviceDefinition? device = null) : ITestStep
+    ConsoleDeviceDefinition? device = null) : ITestStep
 {
     public async Task<StepResult> ExecuteAsync(TestContext context, CancellationToken token)
     {
-        if (!options.ConnectOnly) context.Variables.Remove(options.OutputVariableName);
+        if (!options.ConnectOnly && !string.IsNullOrWhiteSpace(options.OutputVariableName))
+            context.Variables.Remove(options.OutputVariableName);
         try
         {
             token.ThrowIfCancellationRequested(); await context.WaitWhilePausedAsync(token);
+            var usesProfileDevice = !string.IsNullOrEmpty(options.DeviceId);
+            var target = usesProfileDevice
+                ? device ?? throw new InvalidOperationException($"Консольное устройство «{options.DeviceId}» отсутствует в оборудовании профиля.")
+                : new ConsoleDeviceDefinition
+                {
+                    Id = "legacy",
+                    PortName = string.IsNullOrWhiteSpace(options.PortName)
+                        ? AppSettings.Instance.ConsolePort : ResponseParser.Expand(options.PortName, context),
+                    BaudRate = options.BaudRate
+                };
             if (options.ConnectOnly)
             {
-                var target = !string.IsNullOrEmpty(options.DeviceId)
-                    ? device ?? throw new InvalidOperationException($"Консольное устройство «{options.DeviceId}» отсутствует в оборудовании профиля.")
-                    : new TestBuilder.Domain.Modbus.ConsoleDeviceDefinition { PortName = string.IsNullOrWhiteSpace(options.PortName)
-                        ? AppSettings.Instance.ConsolePort : ResponseParser.Expand(options.PortName, context), BaudRate = options.BaudRate };
                 logger.Info($"Ожидание подключения: {target.Name}.");
                 await console.ConnectAsync(target, options.TimeoutMs, token);
                 logger.Info($"[OK] Подключено: {target.Name}.");
                 return StepResult.True;
             }
-            if (string.IsNullOrWhiteSpace(options.OutputVariableName)) throw new InvalidOperationException("Укажите переменную ответа консоли.");
-            string response;
-            if (!string.IsNullOrEmpty(options.DeviceId))
+            if (usesProfileDevice) target.Validate(requirePort: true);
+            if (options.Mode == SerialConsoleMode.SendOnly)
             {
-                if (device == null) throw new InvalidOperationException($"Консольное устройство «{options.DeviceId}» отсутствует в оборудовании профиля.");
-                device.Validate(requirePort: true);
-                response = await console.ExchangeAsync(device, ResponseParser.Expand(options.Command, context), options.ResponseTerminator, options.QuietMs, options.TimeoutMs, token);
+                var command = ResponseParser.Expand(options.Command, context);
+                if (string.IsNullOrWhiteSpace(command)) throw new InvalidOperationException("Укажите команду консоли.");
+                await console.SendAsync(target, command, token);
+                token.ThrowIfCancellationRequested();
+                logger.Info("[OK] Консоль: команда отправлена.");
             }
             else
             {
-                var port = string.IsNullOrWhiteSpace(options.PortName) ? AppSettings.Instance.ConsolePort : ResponseParser.Expand(options.PortName, context);
-                response = await console.ExchangeAsync(port, options.BaudRate, ResponseParser.Expand(options.Command, context), options.ResponseTerminator, options.QuietMs, options.TimeoutMs, token);
+                var waitsForText = options.Mode == SerialConsoleMode.WaitForText;
+                if (!waitsForText && string.IsNullOrWhiteSpace(options.OutputVariableName))
+                    throw new InvalidOperationException("Укажите переменную ответа консоли.");
+                var response = waitsForText
+                    ? await console.WaitForTextAsync(target, options.ResponseTerminator, options.TimeoutMs, token)
+                    : await ExchangeAsync(target, usesProfileDevice, context, token);
+                if (string.IsNullOrEmpty(response))
+                {
+                    if (waitsForText || !string.IsNullOrEmpty(options.ResponseTerminator))
+                        throw new InvalidOperationException("Пустой ответ консоли.");
+                    logger.Info("[OK] Консоль: команда отправлена, ответ не пришёл.");
+                }
+                else
+                {
+                    if (!string.IsNullOrWhiteSpace(options.OutputVariableName))
+                        context.SetVariable(options.OutputVariableName, response);
+                    logger.Info(waitsForText ? "[OK] Консоль: ожидаемая строка получена." :
+                        $"[OK] Консоль: получено {response.Length} символов → {options.OutputVariableName}.");
+                }
             }
-            if (string.IsNullOrEmpty(response)) throw new InvalidOperationException("Пустой ответ консоли.");
-            context.SetVariable(options.OutputVariableName, response);
             if (context.RequireFreshMonitoring)
                 foreach (var slave in context.ModbusRegisters.SlaveIds) context.RequiredPollAfter[slave] = System.Diagnostics.Stopwatch.GetTimestamp();
-            logger.Info($"[OK] Консоль: получено {response.Length} символов → {options.OutputVariableName}.");
             return StepResult.True;
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.Warning("[ОШИБКА] Консоль: " + ex.Message); return StepResult.False; }
+    }
+
+    private Task<string> ExchangeAsync(ConsoleDeviceDefinition target, bool usesProfileDevice, TestContext context, CancellationToken token)
+    {
+        var command = ResponseParser.Expand(options.Command, context);
+        return usesProfileDevice
+            ? console.ExchangeAsync(target, command, options.ResponseTerminator, options.QuietMs, options.TimeoutMs, token)
+            : console.ExchangeAsync(target.PortName, options.BaudRate, command, options.ResponseTerminator, options.QuietMs, options.TimeoutMs, token);
     }
 }
 public sealed class RunProgramStep(RunProgramOptions options, IExternalProgramRunner runner, ILogger logger) : ITestStep

@@ -11,12 +11,17 @@ namespace TestBuilder.ViewModels.StepVM
 {
     public partial class WaitVariableUntilNodeViewModel : NodeViewModel
     {
-        [ObservableProperty] private string variableName = "Dut.ups_rez";
-        [ObservableProperty] private string expectedValue = "1";
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings))]
+        private string variableName = "Dut.ups_rez";
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings))]
+        private string expectedValue = "1";
         [ObservableProperty] private VariableComparisonType comparisonType = VariableComparisonType.Number;
-        [ObservableProperty] private string pollAction = "HttpGet";
-        [ObservableProperty] private string baseUrl = "http://192.168.0.1";
-        [ObservableProperty] private string endpoint = "/api/getUpsStatus";
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings))]
+        private string pollAction = "HttpGet";
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings))]
+        private string baseUrl = "http://192.168.0.1";
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings))]
+        private string endpoint = "/api/getUpsStatus";
         [ObservableProperty] private HttpResponseValueType responseType = HttpResponseValueType.Integer;
         [ObservableProperty] private int requestTimeoutMs = 5000;
         [ObservableProperty] private int timeoutMs = 160000;

@@ -25,13 +25,13 @@ public sealed class ProfileEditHistory : IDisposable
         "LabelWidth", "LeftVariableName", "LiveRead", "LocalIp", "LocalPort", "LocalReportsDirectory",
         "Location", "MacPrefix", "MacVariableName", "ManualMacAddress", "ManualSerialNumber", "Max",
         "MaxPortTestTimeMs", "Message", "InputVariable", "Milliseconds", "Min", "Mode", "Name",
-        "ColorSelection", "ModelReview", "NormalizeBandwidth", "OperatorName", "OutputPrefix", "OutputVariableName", "PacketSizeBytes", "PollAction",
+        "ColorSelection", "NormalizeBandwidth", "OperatorName", "OutputPrefix", "OutputVariableName", "PacketSizeBytes", "PollAction",
         "PollIntervalMs", "PrinterName", "ReadAttempts", "ReadField", "ReadIntervalMs", "ReportName", "ReportVariableName", "ResultVariableName",
         "RequestTimeoutMs", "ResponseType", "RetryCount", "RetryDelayMs", "RightVariableName", "RunArpdBat",
         "RunOnFailure", "FailureOrder", "SaveLocalCopy", "SerialOffset", "SerialShortVariableName", "SerialVariableName", "ServerBaseUrl",
         "SlaveId", "Step", "StopOnError", "TargetVersion", "TestType", "Text",
         "TimeoutMs", "ToSlaveId", "UdpPort", "Url", "UseCurrentSlaveId", "UseFixedSerialNumber",
-        "UseDefaultPrinter", "UseQtProZplFormat", "ValidationRules", "Value", "VariableName", "VerifyWrite",
+        "UseDefaultPrinter", "UseQtProZplFormat", "ValidationRules", "Value", "VariableName", "VerifyDelayMs", "VerifyWrite",
         "RunOnlyOnFirstRun", "VersionVariable", "WarmupMs", "RegisterArea", "BoardElements", "RepeatOnSameSlave", "RepeatCount", "IndexVariable", "UntilSuccess", "RepeatDelayMs"
     };
     private readonly GraphWorkspaceViewModel _root;

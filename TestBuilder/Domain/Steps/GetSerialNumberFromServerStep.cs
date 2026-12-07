@@ -93,8 +93,6 @@ namespace TestBuilder.Domain.Steps
             try
             {
                 url = BuildUrl(context, deviceType, out cpuId);
-                if (model != null && string.IsNullOrEmpty(cpuId))
-                    return Fail(context, "Для выдачи номера по справочнику нужен идентификатор устройства.", string.Empty, string.Empty);
             }
             catch (Exception ex) when (ex is InvalidOperationException || ex is UriFormatException)
             {
@@ -161,7 +159,7 @@ namespace TestBuilder.Domain.Steps
                     string.Empty);
             }
 
-            var cpuId = ResolveCpuIdForDiagnostics(context);
+            var cpuId = ReadCpuId(context);
             var raw = serial.ToString(CultureInfo.InvariantCulture);
 
             context.SetVariable("SerialNumberDeviceType", _deviceType);
@@ -227,7 +225,7 @@ namespace TestBuilder.Domain.Steps
             context.SetVariable("SerialNumberSource", string.Empty);
         }
 
-        private string ResolveCpuIdForDiagnostics(TestContext context)
+        private string ReadCpuId(TestContext context)
         {
             if (string.IsNullOrWhiteSpace(_cpuIdVariableName))
             {
@@ -259,7 +257,7 @@ namespace TestBuilder.Domain.Steps
 
         private string BuildUrl(TestContext context, string deviceType, out string cpuId)
         {
-            var baseUrl = NormalizeServerBaseUrl(_serverBaseUrl);
+            var baseUrl = ServerBaseUrlResolver.NormalizeForHttp(_serverBaseUrl);
 
             if (string.IsNullOrWhiteSpace(baseUrl))
             {
@@ -272,54 +270,28 @@ namespace TestBuilder.Domain.Steps
                 throw new InvalidOperationException("Укажите тип изделия на сервере в ноде получения серийного номера.");
             }
 
-            cpuId = ResolveCpuId(context);
-
-            if (LooksLikeGetSerialEndpoint(baseUrl))
-            {
-                var endpointUri = new Uri(baseUrl, UriKind.Absolute);
-                var endpointBuilder = new UriBuilder(endpointUri)
-                {
-                    Path = endpointUri.AbsolutePath.TrimEnd('/'),
-                    Query = BuildQuery(deviceType, cpuId)
-                };
-
-                return endpointBuilder.Uri.AbsoluteUri;
-            }
-
-            var baseUri = new Uri(baseUrl, UriKind.Absolute);
-            var builder = new UriBuilder(baseUri)
-            {
-                Path = BuildEndpointPath(baseUri.AbsolutePath),
-                Query = BuildQuery(deviceType, cpuId)
-            };
-
-            return builder.Uri.AbsoluteUri;
-        }
-
-        private string ResolveCpuId(TestContext context)
-        {
-            if (string.IsNullOrWhiteSpace(_cpuIdVariableName))
-            {
-                return string.Empty;
-            }
-
-            if (!context.Variables.TryGetValue(_cpuIdVariableName, out var cpuIdValue))
-            {
-                cpuIdValue = context.Variables
-                    .FirstOrDefault(item =>
-                        string.Equals(item.Key, _cpuIdVariableName, StringComparison.OrdinalIgnoreCase))
-                    .Value;
-            }
-
-            var cpuId = cpuIdValue?.ToString()?.Trim() ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(cpuId))
+            cpuId = ReadCpuId(context);
+            if (_cpuIdVariableName.Length > 0 && cpuId.Length == 0)
             {
                 throw new InvalidOperationException(
                     $"CPU ID не найден в переменной '{_cpuIdVariableName}'. " +
                     "Проверьте, что предыдущий шаг прочитал идентификатор процессора устройства.");
             }
 
-            return cpuId;
+            var baseUri = new Uri(baseUrl, UriKind.Absolute);
+            var query = BuildQuery(deviceType, cpuId);
+            var builder = new UriBuilder(baseUri);
+            if (ServerBaseUrlResolver.IsSerialNumberQueryEndpoint(baseUri))
+            {
+                builder.Query = $"getSerialNum=1&{query}";
+            }
+            else
+            {
+                builder.Path = BuildEndpointPath(baseUri.AbsolutePath);
+                builder.Query = query;
+            }
+
+            return builder.Uri.AbsoluteUri;
         }
 
         private static string BuildQuery(string deviceType, string cpuId)
@@ -334,22 +306,16 @@ namespace TestBuilder.Domain.Steps
             return query;
         }
 
-        private static string NormalizeServerBaseUrl(string serverBaseUrl)
-        {
-            return ServerBaseUrlResolver.NormalizeForHttp(serverBaseUrl);
-        }
-
-        private static bool LooksLikeGetSerialEndpoint(string baseUrl)
-        {
-            return Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) &&
-                   uri.AbsolutePath.TrimEnd('/').EndsWith("/getSerialNum", StringComparison.OrdinalIgnoreCase);
-        }
-
         private static string BuildEndpointPath(string basePath)
         {
             var normalizedBase = string.IsNullOrWhiteSpace(basePath) || basePath == "/"
                 ? string.Empty
                 : basePath.TrimEnd('/');
+
+            if (normalizedBase.EndsWith("/getSerialNum", StringComparison.OrdinalIgnoreCase))
+            {
+                return normalizedBase;
+            }
 
             if (normalizedBase.EndsWith("/api/api.svc", StringComparison.OrdinalIgnoreCase))
             {

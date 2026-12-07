@@ -57,6 +57,7 @@ namespace TestBuilder.Services
             foreach (var node in nodes)
             {
                 if (node is SubtestNodeViewModel { IsEnabled: false }) continue;
+                ValidateNodeMigration(graph, node);
                 if (validateLocalNetwork && node is RunDataTestNodeViewModel dataTest)
                     RunDataTestStep.ValidateAdapterBindings(dataTest.ParsePorts());
                 if (node is ModbusWriteNodeViewModel write &&
@@ -73,6 +74,14 @@ namespace TestBuilder.Services
                 }
                 if (node is ICompositeNodeViewModel composite) ValidateRunConnections(composite.BodyGraph, hardware, standPort, validateLocalNetwork: validateLocalNetwork);
             }
+        }
+
+        private static void ValidateNodeMigration(GraphWorkspaceViewModel graph, NodeViewModel node)
+        {
+            if (node is LegacyNodeViewModel legacy)
+                throw new InvalidOperationException($"Граф «{graph.Title}»: обновите ноду «{node.DisplayTitle}» ({legacy.Title}) перед запуском.");
+            if (node.HasMissingMigrationSettings)
+                throw new InvalidOperationException($"Граф «{graph.Title}», нода «{node.DisplayTitle}»: {node.MigrationSettingsMessage}");
         }
         // Transport substitutions preserve the real report/label steps in integration tests.
         internal IRawLabelPrinter? LabelPrinter { get; init; }
@@ -139,11 +148,12 @@ namespace TestBuilder.Services
         private CompiledGraph CompileCore(GraphWorkspaceViewModel graph, NodeViewModel? entry, bool singleNode,
             IReadOnlyCollection<byte>? currentSlaves)
         {
+            var nodes = entry == null ? graph.Nodes.ToHashSet() : GetRunNodes(graph, entry, singleNode);
+            foreach (var node in nodes) ValidateNodeMigration(graph, node);
             var starts = graph.Nodes.Where(n => n is StartNodeViewModel or BodyStartNodeViewModel).ToList();
             if (entry == null && starts.Count != 1)
                 throw new InvalidOperationException($"В графе '{graph.Title}' должна быть ровно одна стартовая нода (найдено {starts.Count}).");
 
-            var nodes = entry == null ? graph.Nodes.ToHashSet() : GetRunNodes(graph, entry, singleNode);
             BranchRecoveryValidation.Validate(graph);
             var recoverable = graph.Connections.Where(c => c.RecoversFailureOf != null)
                 .Select(c => c.RecoversFailureOf!).Distinct().ToDictionary(n => n, _ => Guid.NewGuid());

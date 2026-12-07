@@ -29,16 +29,17 @@ public class FullProfileSerializationTests
         Assert.Equal(serverType, model.EffectiveServerDeviceType);
     }
     [Theory]
-    [InlineData("", "")]
-    [InlineData("33", " (prefix v1)")]
-    public void SerialPrefixAndReportSourceSurviveCloningAndProfileRoundTrip(string prefix, string typeSuffix)
+    [InlineData("", "", "Dut.cpu_id")]
+    [InlineData("33", " (prefix v1)", "")]
+    public void SerialSettingsAndReportSourceSurviveCloningAndProfileRoundTrip(string prefix, string typeSuffix, string cpuIdVariableName)
     {
         using var modbus = new ModbusService();
         using var vm = new TestViewModel(modbus, new SlaveManager(modbus));
         var serial = new GetSerialNumberFromServerNodeViewModel
         {
             DeviceType = "new-model",
-            ExpectedSerialPrefix = prefix
+            ExpectedSerialPrefix = prefix,
+            CpuIdVariableName = cpuIdVariableName
         };
         var report = new BuildTestReportNodeViewModel
         {
@@ -57,6 +58,7 @@ public class FullProfileSerializationTests
         var restoredReport = Assert.Single(vm.RootGraph.Nodes.OfType<BuildTestReportNodeViewModel>());
         Assert.Equal("new-model", restoredSerial.DeviceType);
         Assert.Equal(prefix, restoredSerial.ExpectedSerialPrefix);
+        Assert.Equal(cpuIdVariableName, restoredSerial.CpuIdVariableName);
         Assert.Equal("Dut.SerialNumber", restoredReport.SerialVariableName);
         Assert.Equal(prefix, restoredReport.ExpectedSerialPrefix);
     }

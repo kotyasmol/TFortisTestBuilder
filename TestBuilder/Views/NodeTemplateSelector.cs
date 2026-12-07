@@ -11,6 +11,7 @@ namespace TestBuilder.Views
         public IDataTemplate? ParseResponseTemplate { get; set; }
         public IDataTemplate? CheckLedColorTemplate { get; set; }
         public IDataTemplate? DefaultTemplate { get; set; }
+        public IDataTemplate? LegacyNodeTemplate { get; set; }
 
         public IDataTemplate? ModbusWriteTemplate { get; set; }
 
@@ -62,6 +63,7 @@ namespace TestBuilder.Views
         {
             return param switch
             {
+                LegacyNodeViewModel => LegacyNodeTemplate?.Build(param) ?? DefaultTemplate?.Build(param),
                 SerialConsoleNodeViewModel => SerialConsoleTemplate?.Build(param) ?? DefaultTemplate?.Build(param),
                 RunProgramNodeViewModel => RunProgramTemplate?.Build(param) ?? DefaultTemplate?.Build(param),
                 ParseResponseNodeViewModel => ParseResponseTemplate?.Build(param) ?? DefaultTemplate?.Build(param),

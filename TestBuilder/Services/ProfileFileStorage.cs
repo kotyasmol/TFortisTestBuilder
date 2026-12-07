@@ -56,7 +56,7 @@ internal static class ProfileFileStorage
         var root = JsonNode.Parse(json, new JsonNodeOptions { PropertyNameCaseInsensitive = true }) as JsonObject;
         if (root == null || root["nodes"] is not JsonArray || root["connections"] is not (null or JsonArray))
             throw new InvalidOperationException("Файл не содержит граф профиля.");
-        // Keep every graph, coordinate, button and unknown field intact.
+        GraphSerializer.RemoveRetiredNodeFields(root);
         description = description.Trim();
         root["name"] = GraphProfile.ComposeName(source.DeviceModel, description);
         root["configurationName"] = description;
