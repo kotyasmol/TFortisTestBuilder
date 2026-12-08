@@ -40,6 +40,16 @@ namespace TestBuilder.ViewModels.NodifyVM
 
         private static readonly IBrush InactiveHeaderTextBrush = NodeColorOption.GetContrastBrush(Colors.Gray);
 
+        // Selection is replaced as a unit so undo and clipboard snapshots never share mutable state.
+        [ObservableProperty] private string[] loopFields = Array.Empty<string>();
+        public bool IsInsideLoop { get; internal set; }
+
+        public void SetLoopField(string key, bool selected)
+        {
+            if (LoopFields.Contains(key) == selected) return;
+            LoopFields = selected ? LoopFields.Append(key).ToArray() : LoopFields.Where(field => field != key).ToArray();
+        }
+
         [ObservableProperty] private bool runOnlyOnFirstRun;
         public bool CanRunOnlyOnFirstRun => Output.Count > 0 && this is not
             (TestBuilder.ViewModels.StepVM.StartNodeViewModel or

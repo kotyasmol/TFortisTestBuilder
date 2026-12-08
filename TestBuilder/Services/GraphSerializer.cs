@@ -257,6 +257,7 @@ namespace TestBuilder.Services
                     X = node.Location.X,
                     Y = node.Location.Y,
                     BoardElements = node.BoardElements,
+                    LoopFields = node.LoopFields.Length == 0 ? null : node.LoopFields,
                     CustomName = string.IsNullOrWhiteSpace(node.CustomName) ? null : node.CustomName.Trim(),
                     RunOnlyOnFirstRun = node.RunOnlyOnFirstRun,
                     Color = node.NodeColor,
@@ -1225,6 +1226,7 @@ namespace TestBuilder.Services
 
                 node.BoardElements = n.BoardElements ?? "";
                 node.ColorSelection = new(n.Color ?? "blue", n.UseCustomColor == true);
+                node.LoopFields = n.LoopFields ?? Array.Empty<string>();
                 node.CustomName = n.CustomName ?? string.Empty;
                 node.OperatorName = (n.OperatorName ?? n.CustomName ?? string.Empty).Trim();
                 node.RunOnlyOnFirstRun = n.RunOnlyOnFirstRun || wrappedFirstRun;

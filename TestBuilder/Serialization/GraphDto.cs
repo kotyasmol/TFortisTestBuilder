@@ -132,6 +132,9 @@ namespace TestBuilder.Serialization
         [JsonPropertyName("useCustomColor"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public bool? UseCustomColor { get; set; }
 
+        [JsonPropertyName("loopFields"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string[]? LoopFields { get; set; }
+
         [JsonPropertyName("customName")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? CustomName { get; set; }

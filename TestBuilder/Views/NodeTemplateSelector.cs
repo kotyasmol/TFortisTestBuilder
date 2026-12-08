@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using TestBuilder.ViewModels.StepVM;
+using TestBuilder.ViewModels.NodifyVM;
 
 namespace TestBuilder.Views
 {
@@ -60,6 +61,14 @@ namespace TestBuilder.Views
         public IDataTemplate? SelfTestCheckTemplate { get; set; }
 
         public Control? Build(object? param)
+        {
+            var result = BuildCard(param);
+            if (result is Nodify.Node card && param is NodeViewModel node)
+                LoopField.Configure(card, node, BuildCard);
+            return result;
+        }
+
+        private Control? BuildCard(object? param)
         {
             return param switch
             {

@@ -23,6 +23,7 @@ public sealed class ProfileEditHistory : IDisposable
         "FailOnTimeout", "FirmwarePath", "FixedSerialNumber", "ForceUpdate", "FromSlaveId", "IncludeAllVariables",
         "Inclusive", "InterPairDelayMs", "IntervalMs", "IsEnabled", "LabelHeight", "LabelModel", "LabelTemplate", "LabelSelection",
         "LabelWidth", "LeftVariableName", "LiveRead", "LocalIp", "LocalPort", "LocalReportsDirectory",
+        "LoopFields", "UseLegacyTimeout", "BrowserSettleDelayMs", "PortsText", "DisabledPortsText",
         "Location", "MacPrefix", "MacVariableName", "ManualMacAddress", "ManualSerialNumber", "Max",
         "MaxPortTestTimeMs", "Message", "InputVariable", "Milliseconds", "Min", "Mode", "Name",
         "ColorSelection", "NormalizeBandwidth", "OperatorName", "OutputPrefix", "OutputVariableName", "PacketSizeBytes", "PollAction",
@@ -36,6 +37,7 @@ public sealed class ProfileEditHistory : IDisposable
     };
     private readonly GraphWorkspaceViewModel _root;
     private readonly Func<bool> _canEdit;
+    private readonly Func<GraphWorkspaceViewModel> _current;
     private readonly Action<GraphWorkspaceViewModel> _navigate;
     private readonly Dictionary<GraphWorkspaceViewModel, NotifyCollectionChangedEventHandler> _graphs = new();
     private readonly Dictionary<NodeViewModel, (GraphWorkspaceViewModel Graph, Dictionary<PropertyInfo, object?> Values)> _nodes = new();
@@ -43,8 +45,9 @@ public sealed class ProfileEditHistory : IDisposable
     private DateTime _lastChange;
     public UndoRedoManager Manager { get; } = new();
 
-    public ProfileEditHistory(GraphWorkspaceViewModel root, Func<bool> canEdit, Action<GraphWorkspaceViewModel> navigate)
-    { _root = root; _canEdit = canEdit; _navigate = navigate; Synchronize(); }
+    public ProfileEditHistory(GraphWorkspaceViewModel root, Func<bool> canEdit, Action<GraphWorkspaceViewModel> navigate,
+        Func<GraphWorkspaceViewModel>? current = null)
+    { _current = current ?? (() => root); _root = root; _canEdit = canEdit; _navigate = navigate; Synchronize(); }
 
     public void Execute(GraphWorkspaceViewModel graph, IGraphCommand command)
     {
@@ -96,13 +99,19 @@ public sealed class ProfileEditHistory : IDisposable
         state.Values[property] = value;
         if (Equals(old, value) || Manager.IsApplying || !_canEdit()) return;
         var now = DateTime.UtcNow;
-        if (_lastProperty != null && ReferenceEquals(_lastProperty.Target, node) && _lastProperty.Property == property &&
+        if (property.Name != nameof(NodeViewModel.LoopFields) && _lastProperty != null &&
+            ReferenceEquals(_lastProperty.Target, node) && _lastProperty.Property == property &&
             now - _lastChange < TimeSpan.FromMilliseconds(750) && !Manager.CanRedo)
             _lastProperty.NewValue = value;
         else
         {
             _lastProperty = new PropertyEdit(node, property, old, value);
-            Manager.Record(new GraphEdit(_lastProperty, state.Graph, _navigate, alreadyApplied: true));
+            // Undo an edit made on a loop card without opening the source graph.
+            var current = _current();
+            var graph = current != state.Graph && node.LoopFields.Length > 0 &&
+                current.Nodes.OfType<ForEachSlaveNodeViewModel>().Any(loop => loop.LoopGroups.Any(group => group.Node == node))
+                ? current : state.Graph;
+            Manager.Record(new GraphEdit(_lastProperty, graph, _navigate, alreadyApplied: true));
         }
         _lastChange = now;
     }

@@ -27,7 +27,7 @@ internal sealed class ProfileNodePresentation : IDisposable
 
     void NodeChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SubtestNodeViewModel.RunOnFailure) ||
+        if (e.PropertyName is nameof(SubtestNodeViewModel.RunOnFailure) or nameof(NodeViewModel.LoopFields) ||
             e.PropertyName == nameof(NodeViewModel.HasMissingMigrationSettings) && sender is NodeViewModel { RequiresMigrationSettings: true })
             Refresh();
     }
@@ -37,7 +37,8 @@ internal sealed class ProfileNodePresentation : IDisposable
         var activeGraphs = new HashSet<GraphWorkspaceViewModel>();
         var activeNodes = new HashSet<NodeViewModel>();
 
-        bool Visit(GraphWorkspaceViewModel graph, bool failure)
+        var loops = new Stack<List<LoopFieldGroup>>();
+        bool Visit(GraphWorkspaceViewModel graph, bool failure, string path = "")
         {
             if (!activeGraphs.Add(graph)) return false;
             if (graphs.Add(graph))
@@ -50,12 +51,27 @@ internal sealed class ProfileNodePresentation : IDisposable
             var errors = Reach(graph, errorStarts, true);
             errors.ExceptWith(normal); // A shared join/end belongs to normal execution.
             var needsMigration = false;
+            var index = 0;
             foreach (var node in graph.Nodes)
             {
                 activeNodes.Add(node);
+                var boundary = node is StartNodeViewModel or EndNodeViewModel or BodyStartNodeViewModel or BodyEndNodeViewModel;
+                if (!boundary) index++;
+                node.IsInsideLoop = loops.Count > 0 && !boundary && node is not LegacyNodeViewModel;
+                var position = path + index;
+                if (node.IsInsideLoop && node.LoopFields.Length > 0)
+                    foreach (var fields in loops)
+                        fields.Add(new LoopFieldGroup(node, position, node.LoopFields));
                 if (nodes.Add(node)) node.PropertyChanged += NodeChanged;
                 var isFailure = failure || errors.Contains(node) || node is SubtestNodeViewModel { RunOnFailure: true };
-                node.HasMigrationInBody = node is ICompositeNodeViewModel composite && Visit(composite.BodyGraph, isFailure);
+                if (node is ForEachSlaveNodeViewModel) loops.Push(new());
+                node.HasMigrationInBody = node is ICompositeNodeViewModel composite &&
+                    Visit(composite.BodyGraph, isFailure, node.IsInsideLoop ? position + "." : "");
+                if (node is ForEachSlaveNodeViewModel loop)
+                {
+                    var groups = loops.Pop();
+                    if (!loop.LoopGroups.SequenceEqual(groups)) loop.LoopGroups = groups.ToArray();
+                }
                 node.SetFailureHandling(isFailure);
                 needsMigration |= node is LegacyNodeViewModel || node.HasMissingMigrationSettings || node.HasMigrationInBody;
             }

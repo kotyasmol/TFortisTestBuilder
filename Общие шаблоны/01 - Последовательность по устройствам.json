@@ -32,6 +32,11 @@
                 },
                 {
                   "type": "Wait Until",
+                  "loopFields": [
+                    "Address",
+                    "ExpectedValue",
+                    "TimeoutMs"
+                  ],
                   "useCurrentSlaveId": true,
                   "liveRead": true,
                   "address": 0,
@@ -43,6 +48,9 @@
                 },
                 {
                   "type": "Delay",
+                  "loopFields": [
+                    "Milliseconds"
+                  ],
                   "milliseconds": 200,
                   "id": "2",
                   "x": 928,
@@ -50,6 +58,11 @@
                 },
                 {
                   "type": "Wait Until",
+                  "loopFields": [
+                    "Address",
+                    "ExpectedValue",
+                    "TimeoutMs"
+                  ],
                   "useCurrentSlaveId": true,
                   "liveRead": true,
                   "address": 1,
@@ -100,7 +113,7 @@
           {
             "type": "End",
             "id": "2",
-            "x": 816,
+            "x": 944,
             "y": 80
           }
         ],

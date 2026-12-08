@@ -6,12 +6,19 @@ using TestBuilder.ViewModels.NodifyVM;
 
 namespace TestBuilder.ViewModels.StepVM
 {
+    public sealed record LoopFieldGroup(NodeViewModel Node, string Path, string[] Fields);
+
     /// <summary>
     /// Составная нода цикла по диапазону Modbus slave-устройств.
     /// Снаружи выглядит как один блок, внутри содержит отдельный редактируемый граф действий.
     /// </summary>
     public partial class ForEachSlaveNodeViewModel : CompositeNodeViewModel
     {
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasLoopGroups))]
+        private LoopFieldGroup[] loopGroups = System.Array.Empty<LoopFieldGroup>();
+        public bool HasLoopGroups => LoopGroups.Length > 0;
+
         [ObservableProperty]
         private byte fromSlaveId = 1;
 

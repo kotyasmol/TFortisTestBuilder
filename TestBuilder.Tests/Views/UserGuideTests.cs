@@ -134,6 +134,10 @@ public class UserGuideTests
             const string consoleNodeId = "SerialConsoleNodeViewModel";
             Assert.Contains(UserGuide.Search("ответ не пришёл", "Справочник нод"), a => a.Id == consoleNodeId);
             Assert.DoesNotContain(UserGuide.Search("ответ не пришёл", "Оборудование и Modbus"), a => a.Id == consoleNodeId);
+            var loop = Assert.Single(UserGuide.Search("Показать на цикле", "Справочник нод"));
+            Assert.Equal("ForEachSlaveNodeViewModel", loop.Id);
+            Assert.Contains("Параметры тела", loop.BodyText);
+            Assert.Contains(UserGuide.Search("Показать на цикле", "Редактор и граф"), a => a.Id == "editor-controls");
             const string writeDelayLabel = "Пауза перед проверкой, мс";
             Assert.Contains(UserGuide.Search(writeDelayLabel, "Справочник нод"), a => a.Id == "ModbusWriteNodeViewModel");
             Assert.Empty(UserGuide.Search(writeDelayLabel, "Оборудование и Modbus"));
@@ -152,6 +156,8 @@ public class UserGuideTests
             var html = UserGuide.ExportHtml();
             Assert.Contains("/?getSerialNum=1&devType=PSW-2G", WebUtility.HtmlDecode(html));
             Assert.Contains("даже если ответ не пришёл до таймаута", WebUtility.HtmlDecode(html));
+            Assert.Contains("Показать на цикле", WebUtility.HtmlDecode(html));
+            Assert.Contains("Параметры тела", WebUtility.HtmlDecode(html));
             Assert.Contains(writeDelayLabel, WebUtility.HtmlDecode(html));
             Assert.Contains("id=\"ready-subtests\"", html);
             Assert.Contains("Создать шаблон из выделения…", WebUtility.HtmlDecode(html));

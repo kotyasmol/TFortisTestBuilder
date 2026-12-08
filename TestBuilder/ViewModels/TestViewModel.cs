@@ -367,7 +367,7 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
         UndoCommand = new RelayCommand(UndoAction, () => CanEditGraph && CurrentGraph.UndoRedo.CanUndo);
         RedoCommand = new RelayCommand(RedoAction, () => CanEditGraph && CurrentGraph.UndoRedo.CanRedo);
 
-        _history = new ProfileEditHistory(RootGraph, () => CanEditGraph, NavigateToGraph);
+        _history = new ProfileEditHistory(RootGraph, () => CanEditGraph, NavigateToGraph, () => CurrentGraph);
         _nodePresentation = new ProfileNodePresentation(RootGraph);
         AttachUndoRedo(_history.Manager);
 
@@ -590,6 +590,7 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
         clone.CustomName = source.CustomName;
         clone.OperatorName = source.OperatorName;
         clone.BoardElements = source.BoardElements;
+        clone.LoopFields = source.LoopFields.ToArray();
         clone.RunOnlyOnFirstRun = source.RunOnlyOnFirstRun;
         clone.RequiresMigrationSettings = source.RequiresMigrationSettings;
 

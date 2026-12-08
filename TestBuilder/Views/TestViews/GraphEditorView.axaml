@@ -83,6 +83,7 @@
               </StackPanel>
               <TextBlock Text="Элементы платы через запятую" TextWrapping="Wrap" />
               <TextBox Text="{Binding BoardElements}" Watermark="VCC, K5" />
+              <views:LoopOptionPicker IsVisible="{Binding IsInsideLoop}" />
             </StackPanel></Flyout></Button.Flyout>
           </Button>
           <Button x:Name="ColorPickerTrigger"
@@ -187,6 +188,9 @@
       <Setter Property="Padding" Value="0" />
     </Style>
     <!-- Keep the running graph readable and navigable without disabled-control dimming. -->
+    <Style Selector="nodify|NodifyEditor.inspectOnly ItemsControl.loopParameters, nodify|NodifyEditor.inspectOnly CheckBox.loopFieldToggle">
+      <Setter Property="IsEnabled" Value="False" />
+    </Style>
     <Style Selector="nodify|NodifyEditor.inspectOnly TextBox">
       <Setter Property="IsReadOnly" Value="True" />
     </Style>
@@ -525,14 +529,14 @@
                   </nodify:Node.OutputConnectorTemplate>
 
                   <StackPanel Margin="12" Spacing="8" Width="280">
-                    <TextBlock Text="Тип регистра" />
-                    <ComboBox x:Name="WriteRegisterAreaInput" ItemsSource="{Binding RegisterAreas}" ItemTemplate="{StaticResource RussianOptionTemplate}"
+                    <TextBlock views:LoopField.For="RegisterArea" Text="Тип регистра" />
+                    <ComboBox views:LoopField.Key="RegisterArea" x:Name="WriteRegisterAreaInput" ItemsSource="{Binding RegisterAreas}" ItemTemplate="{StaticResource RussianOptionTemplate}"
                               SelectedItem="{Binding SelectedWritableArea, Mode=TwoWay}" HorizontalAlignment="Stretch"
                               PlaceholderText="Выберите тип для записи" AutomationProperties.Name="Тип регистра"
                               ToolTip.Tip="Регистры хранения (Holding) принимают числа 0–65535. Дискретные выходы (Coil) принимают 0 или 1. Выбирайте тип по карте оборудования." />
-                    <TextBlock IsVisible="{Binding HasReadOnlyArea}" Text="Сохранённый тип доступен только для чтения. Выберите тип для записи."
+                    <TextBlock views:LoopField.For="RegisterArea" IsVisible="{Binding HasReadOnlyArea}" Text="Сохранённый тип доступен только для чтения. Выберите тип для записи."
                                TextWrapping="Wrap" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource DangerTextBrush}" />
-                    <Grid ColumnDefinitions="108,*">
+                    <Grid views:LoopField.Key="SlaveId" ColumnDefinitions="108,*">
                       <TextBlock Grid.Column="0" Text="Адрес устройства:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" x:Name="WriteDeviceAddressInput" Text="{Binding SlaveIdText}"
                                FontSize="{StaticResource FontCaption}" AutomationProperties.Name="Адрес устройства"
@@ -559,11 +563,11 @@
                       </Popup>
                     </Grid>
 
-                    <CheckBox
+                    <CheckBox views:LoopField.Key="UseCurrentSlaveId"
                               IsChecked="{Binding UseCurrentSlaveId}"
                               FontSize="{StaticResource FontCaption}" ><TextBlock Text="Устройство из цикла" TextWrapping="Wrap" /></CheckBox>
 
-                    <Grid ColumnDefinitions="108,*">
+                    <Grid views:LoopField.Key="Address" ColumnDefinitions="108,*">
                       <TextBlock Grid.Column="0" Text="Адрес регистра:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" x:Name="WriteRegisterAddressInput" Text="{Binding AddressText}"
                                FontSize="{StaticResource FontCaption}" AutomationProperties.Name="Адрес регистра">
@@ -593,21 +597,21 @@
                                          Foreground="{DynamicResource TextSecondaryBrush}" />
 
 
-                    <Grid ColumnDefinitions="108,*">
+                    <Grid views:LoopField.Key="Value" ColumnDefinitions="108,*">
                       <TextBlock Grid.Column="0" Text="Значение:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding ValueText}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
 
-                    <TextBlock Text="{Binding IntegerInputError}"
+                    <TextBlock views:LoopField.For="SlaveId Address Value" Text="{Binding IntegerInputError}"
                                IsVisible="{Binding HasIntegerInputError}"
                                FontSize="{StaticResource FontCaption}"
                                Foreground="{DynamicResource DangerTextBrush}"
                                TextWrapping="Wrap" />
 
-                    <CheckBox
+                    <CheckBox views:LoopField.Key="VerifyWrite"
                               IsChecked="{Binding VerifyWrite}"
                               FontSize="{StaticResource FontCaption}" ToolTip.Tip="Прочитать значение после записи и сравнить с заданным."><TextBlock Text="Проверить запись" TextWrapping="Wrap" /></CheckBox>
-                    <Grid ColumnDefinitions="108,*" IsVisible="{Binding VerifyWrite}">
+                    <Grid views:LoopField.Key="VerifyDelayMs" ColumnDefinitions="108,*" IsVisible="{Binding VerifyWrite}">
                       <TextBlock Text="Пауза перед проверкой, мс" VerticalAlignment="Center" TextWrapping="Wrap"
                                  FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0" />
                       <NumericUpDown Grid.Column="1" x:Name="WriteVerifyDelayInput" Value="{Binding VerifyDelayMs, Mode=TwoWay}"
@@ -615,7 +619,7 @@
                                      FontSize="{StaticResource FontCaption}" AutomationProperties.Name="Пауза перед проверкой, мс"
                                      ToolTip.Tip="Пауза от успешной записи до первого чтения регистра." />
                     </Grid>
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -648,7 +652,7 @@
                   </nodify:Node.OutputConnectorTemplate>
 
                   <StackPanel Margin="12" Spacing="8" Width="320">
-                    <Grid ColumnDefinitions="88,*">
+                    <Grid views:LoopField.Key="Url" ColumnDefinitions="88,*">
                       <TextBlock Grid.Column="0" Text="Адрес страницы:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1"
                                Text="{Binding Url}"
@@ -656,38 +660,38 @@
                                Watermark="http://192.168.0.1/cgi-bin/luci/admin/statistics/deviceinfo?..." />
                     </Grid>
 
-                    <Grid ColumnDefinitions="88,*">
+                    <Grid views:LoopField.Key="TimeoutMs" ColumnDefinitions="88,*">
                       <TextBlock Grid.Column="0" Text="Таймаут, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding TimeoutMs}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
 
                     <TextBlock Text="{Binding EffectiveTimeoutText}" FontSize="{StaticResource FontCaption}" />
-                    <CheckBox IsChecked="{Binding UseLegacyTimeout}" FontSize="{StaticResource FontCaption}">
+                    <CheckBox views:LoopField.Key="UseLegacyTimeout" IsChecked="{Binding UseLegacyTimeout}" FontSize="{StaticResource FontCaption}">
                       <TextBlock Text="Таймаут старого профиля" TextWrapping="Wrap" />
                     </CheckBox>
 
-                    <Grid ColumnDefinitions="88,*">
+                    <Grid views:LoopField.Key="BrowserSettleDelayMs" ColumnDefinitions="88,*">
                       <TextBlock Grid.Column="0" Text="Пауза DOM, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding BrowserSettleDelayMs}" FontSize="{StaticResource FontCaption}" ToolTip.Tip="Пауза после загрузки страницы перед чтением selftest. 0 — прочитать сразу." />
                     </Grid>
 
-                    <Grid ColumnDefinitions="88,*">
+                    <Grid views:LoopField.Key="PollIntervalMs" ColumnDefinitions="88,*">
                       <TextBlock Grid.Column="0" Text="Период опроса, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding PollIntervalMs}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
 
-                    <Grid ColumnDefinitions="88,*">
+                    <Grid views:LoopField.Key="OutputPrefix" ColumnDefinitions="88,*">
                       <TextBlock Grid.Column="0" Text="Префикс переменных:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding OutputPrefix}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
 
-                    <Grid ColumnDefinitions="88,*">
+                    <Grid views:LoopField.Key="ReadField" ColumnDefinitions="88,*">
                       <TextBlock Text="Только поле:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding ReadField}" FontSize="{StaticResource FontCaption}"
                                ToolTip.Tip="Дождаться значения этого поля без проверки допусков. Оставьте пустым для самопроверки." />
                     </Grid>
 
-                    <Grid ColumnDefinitions="88,*" IsVisible="{Binding !IsReadingField}">
+                    <Grid views:LoopField.Key="ValidationRules" ColumnDefinitions="88,*" IsVisible="{Binding !IsReadingField}">
                       <TextBlock Grid.Column="0" Text="Допуски:" VerticalAlignment="Top" Margin="0,5,0,0" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" />
                       <TextBox Grid.Column="1"
                                Text="{Binding ValidationRules}"
@@ -697,10 +701,10 @@
                                Height="118" />
                     </Grid>
 
-                    <CheckBox
+                    <CheckBox views:LoopField.Key="FailOnError"
                               IsChecked="{Binding FailOnError}"
                               FontSize="{StaticResource FontCaption}" ><TextBlock Text="Ошибка ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -732,7 +736,7 @@
                   </nodify:Node.OutputConnectorTemplate>
 
                   <StackPanel Margin="12" Spacing="8" Width="340">
-                    <Grid ColumnDefinitions="96,*">
+                    <Grid views:LoopField.Key="ServerBaseUrl" ColumnDefinitions="96,*">
                       <TextBlock Grid.Column="0" Text="Сервер:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1"
                                Text="{Binding ServerBaseUrl}"
@@ -742,17 +746,17 @@
 
                     <Grid ColumnDefinitions="96,*,8,90">
                       <TextBlock Grid.Column="0" Text="Тип изделия:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
-                      <TextBox Grid.Column="1"
+                      <TextBox views:LoopField.Key="DeviceType" Grid.Column="1"
                                Text="{Binding DeviceType}"
                                FontSize="{StaticResource FontCaption}"
                                Watermark="Тип на сервере"
                                ToolTip.Tip="Тип для сервера. При включённом справочнике используется тип выбранного изделия." />
-                      <TextBox Grid.Column="3" Text="{Binding ExpectedSerialPrefix}" FontSize="{StaticResource FontCaption}"
+                      <TextBox views:LoopField.Key="ExpectedSerialPrefix" Grid.Column="3" Text="{Binding ExpectedSerialPrefix}" FontSize="{StaticResource FontCaption}"
                                Watermark="Префикс"
                                ToolTip.Tip="Проверяет начало номера. При включённом справочнике применяется диапазон выбранного изделия." />
                     </Grid>
 
-                    <Grid ColumnDefinitions="96,*">
+                    <Grid views:LoopField.Key="CpuIdVariableName" ColumnDefinitions="96,*">
                       <TextBlock Grid.Column="0" Text="Переменная идентификатора процессора:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1"
                                Text="{Binding CpuIdVariableName}"
@@ -761,7 +765,7 @@
                                ToolTip.Tip="Оставьте поле пустым, если сервер выдаёт следующий номер без CPU ID. Для запроса по ID укажите имя переменной, например Dut.cpu_id." />
                     </Grid>
 
-                    <Grid ColumnDefinitions="96,*">
+                    <Grid views:LoopField.Key="OutputVariableName" ColumnDefinitions="96,*">
                       <TextBlock Grid.Column="0" Text="Переменная результата:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1"
                                Text="{Binding OutputVariableName}"
@@ -769,11 +773,11 @@
                                Watermark="SerialNumber" />
                     </Grid>
 
-                    <CheckBox
+                    <CheckBox views:LoopField.Key="UseFixedSerialNumber"
                               IsChecked="{Binding UseFixedSerialNumber}"
                               FontSize="{StaticResource FontCaption}" ><TextBlock Text="Отладка: не обращаться к серверу" TextWrapping="Wrap" /></CheckBox>
 
-                    <Grid ColumnDefinitions="96,*">
+                    <Grid views:LoopField.Key="FixedSerialNumber" ColumnDefinitions="96,*">
                       <TextBlock Grid.Column="0" Text="Отладочный серийный номер:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1"
                                Text="{Binding FixedSerialNumber}"
@@ -781,21 +785,21 @@
                                FontSize="{StaticResource FontCaption}" />
                     </Grid>
 
-                    <Grid ColumnDefinitions="96,*">
+                    <Grid views:LoopField.Key="TimeoutMs" ColumnDefinitions="96,*">
                       <TextBlock Grid.Column="0" Text="Таймаут, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding TimeoutMs}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
 
                     <Grid ColumnDefinitions="96,*,8,*">
                       <TextBlock Grid.Column="0" Text="Повторы:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
-                      <TextBox Grid.Column="1" Text="{Binding RetryCount}" FontSize="{StaticResource FontCaption}" />
-                      <TextBox Grid.Column="3" Text="{Binding RetryDelayMs}" FontSize="{StaticResource FontCaption}" Watermark="Задержка, мс" />
+                      <TextBox views:LoopField.Key="RetryCount" Grid.Column="1" Text="{Binding RetryCount}" FontSize="{StaticResource FontCaption}" />
+                      <TextBox views:LoopField.Key="RetryDelayMs" Grid.Column="3" Text="{Binding RetryDelayMs}" FontSize="{StaticResource FontCaption}" Watermark="Задержка, мс" />
                     </Grid>
 
-                    <CheckBox
+                    <CheckBox views:LoopField.Key="FailOnError"
                               IsChecked="{Binding FailOnError}"
                               FontSize="{StaticResource FontCaption}" ><TextBlock Text="Ошибка ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -823,25 +827,25 @@
                   </nodify:Node.OutputConnectorTemplate>
 
                   <StackPanel Margin="12" Spacing="8" Width="300">
-                    <Grid ColumnDefinitions="96,*">
+                    <Grid views:LoopField.Key="VariableName" ColumnDefinitions="96,*">
                       <TextBlock Grid.Column="0" Text="Переменная:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding VariableName}" FontSize="{StaticResource FontCaption}" Watermark="Dut.init_ok" />
                     </Grid>
-                    <Grid ColumnDefinitions="96,*">
+                    <Grid views:LoopField.Key="ExpectedValue" ColumnDefinitions="96,*">
                       <TextBlock Grid.Column="0" Text="Ожидаемое значение:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding ExpectedValue}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <Grid ColumnDefinitions="96,*">
+                    <Grid views:LoopField.Key="ComparisonType" ColumnDefinitions="96,*">
                       <TextBlock Grid.Column="0" Text="Тип сравнения:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <ComboBox Grid.Column="1" FontSize="{StaticResource FontCaption}"  ItemsSource="{x:Static presentation:RussianUiOptions.ComparisonTypes}" SelectedItem="{Binding ComparisonType, Mode=TwoWay}" ItemTemplate="{StaticResource RussianOptionTemplate}" HorizontalAlignment="Stretch" />
                     </Grid>
-                    <Grid ColumnDefinitions="96,*">
+                    <Grid views:LoopField.Key="FailMessage" ColumnDefinitions="96,*">
                       <TextBlock Grid.Column="0" Text="Сообщение об ошибке:" VerticalAlignment="Top" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding FailMessage}" FontSize="{StaticResource FontCaption}" TextWrapping="Wrap" AcceptsReturn="True" Height="52" />
                     </Grid>
-                    <TextBox Text="{Binding ResultVariableName}" Watermark="Переменная результата" FontSize="{StaticResource FontCaption}"
+                    <TextBox views:LoopField.Key="ResultVariableName" Text="{Binding ResultVariableName}" Watermark="Переменная результата" FontSize="{StaticResource FontCaption}"
                              ToolTip.Tip="Необязательно. Сохраняет значения .Passed и .Value для отчёта." />
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -870,24 +874,24 @@
                   </nodify:Node.OutputConnectorTemplate>
 
                   <StackPanel Margin="12" Spacing="8" Width="300">
-                    <Grid ColumnDefinitions="96,*">
+                    <Grid views:LoopField.Key="VariableName" ColumnDefinitions="96,*">
                       <TextBlock Grid.Column="0" Text="Переменная:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding VariableName}" FontSize="{StaticResource FontCaption}" Watermark="Dut.akb_voltage" />
                     </Grid>
-                    <Grid ColumnDefinitions="96,*">
+                    <Grid views:LoopField.Key="Min" ColumnDefinitions="96,*">
                       <TextBlock Grid.Column="0" Text="Минимум:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding Min}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <Grid ColumnDefinitions="96,*">
+                    <Grid views:LoopField.Key="Max" ColumnDefinitions="96,*">
                       <TextBlock Grid.Column="0" Text="Максимум:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding Max}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <CheckBox  IsChecked="{Binding Inclusive}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Включая границы" TextWrapping="Wrap" /></CheckBox>
-                    <Grid ColumnDefinitions="96,*">
+                    <CheckBox views:LoopField.Key="Inclusive"  IsChecked="{Binding Inclusive}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Включая границы" TextWrapping="Wrap" /></CheckBox>
+                    <Grid views:LoopField.Key="FailMessage" ColumnDefinitions="96,*">
                       <TextBlock Grid.Column="0" Text="Сообщение об ошибке:" VerticalAlignment="Top" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding FailMessage}" FontSize="{StaticResource FontCaption}" TextWrapping="Wrap" AcceptsReturn="True" Height="52" />
                     </Grid>
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -920,9 +924,9 @@
                   </nodify:Node.OutputConnectorTemplate>
 
                   <StackPanel Margin="12" Spacing="8" Width="280">
-                    <TextBlock Text="Область Modbus" />
-                    <ComboBox ItemsSource="{Binding RegisterAreas}" ItemTemplate="{StaticResource RussianOptionTemplate}" SelectedItem="{Binding RegisterArea}" HorizontalAlignment="Stretch" />
-                    <Grid ColumnDefinitions="108,*,Auto">
+                    <TextBlock views:LoopField.For="RegisterArea" Text="Область Modbus" />
+                    <ComboBox views:LoopField.Key="RegisterArea" ItemsSource="{Binding RegisterAreas}" ItemTemplate="{StaticResource RussianOptionTemplate}" SelectedItem="{Binding RegisterArea}" HorizontalAlignment="Stretch" />
+                    <Grid views:LoopField.Key="SlaveId" ColumnDefinitions="108,*,Auto">
                       <TextBlock Grid.Column="0" Text="Адрес устройства:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <ComboBox Grid.Column="1"
                                 IsVisible="{Binding IsConnected}"
@@ -954,29 +958,29 @@
                       </StackPanel>
                     </Grid>
 
-                    <CheckBox
+                    <CheckBox views:LoopField.Key="UseCurrentSlaveId"
                               IsChecked="{Binding UseCurrentSlaveId}"
                               FontSize="{StaticResource FontCaption}" ><TextBlock Text="Устройство из цикла" TextWrapping="Wrap" /></CheckBox>
 
-                    <CheckBox
+                    <CheckBox views:LoopField.Key="LiveRead"
                               IsChecked="{Binding LiveRead}"
                               FontSize="{StaticResource FontCaption}" ><TextBlock Text="Прямое чтение устройства" TextWrapping="Wrap" /></CheckBox>
 
-                    <Grid ColumnDefinitions="108,*">
+                    <Grid views:LoopField.Key="ReadAttempts" ColumnDefinitions="108,*">
                       <TextBlock Grid.Column="0" Text="Попыток:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding ReadAttempts}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <TextBlock Text="Измерение в отчёте (необязательно):" FontSize="{StaticResource FontCaption}" />
-                    <TextBox Text="{Binding ReportName}" Watermark="Название измерения" FontSize="{StaticResource FontCaption}" />
-                    <TextBox Text="{Binding ResultVariableName}" Watermark="Переменная результата" FontSize="{StaticResource FontCaption}"
+                    <TextBlock views:LoopField.For="ReportName" Text="Измерение в отчёте (необязательно):" FontSize="{StaticResource FontCaption}" />
+                    <TextBox views:LoopField.Key="ReportName" Text="{Binding ReportName}" Watermark="Название измерения" FontSize="{StaticResource FontCaption}" />
+                    <TextBox views:LoopField.Key="ResultVariableName" Text="{Binding ResultVariableName}" Watermark="Переменная результата" FontSize="{StaticResource FontCaption}"
                              ToolTip.Tip="Сохраняет .Passed и .Value. В цикле подставляет номер устройства вместо {slaveId}." />
 
-                    <Grid ColumnDefinitions="108,*">
+                    <Grid views:LoopField.Key="ReadIntervalMs" ColumnDefinitions="108,*">
                       <TextBlock Grid.Column="0" Text="Пауза, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding ReadIntervalMs}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
 
-                    <Grid ColumnDefinitions="50,*,70">
+                    <Grid views:LoopField.Key="Address" ColumnDefinitions="50,*,70">
                       <TextBlock Grid.Column="0" Text="Адрес:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <ComboBox Grid.Column="1"
                                 IsVisible="{Binding ShowRegisterSelector}"
@@ -1000,16 +1004,16 @@
                                          Foreground="{DynamicResource TextSecondaryBrush}" />
 
 
-                    <Grid ColumnDefinitions="108,*">
+                    <Grid views:LoopField.Key="Min" ColumnDefinitions="108,*">
                       <TextBlock Grid.Column="0" Text="Минимум:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding Min}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
 
-                    <Grid ColumnDefinitions="108,*">
+                    <Grid views:LoopField.Key="Max" ColumnDefinitions="108,*">
                       <TextBlock Grid.Column="0" Text="Максимум:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding Max}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -1038,11 +1042,11 @@
                   </nodify:Node.OutputConnectorTemplate>
 
                   <StackPanel Margin="12" Spacing="8" Width="190">
-                    <Grid ColumnDefinitions="108,*">
+                    <Grid views:LoopField.Key="Milliseconds" ColumnDefinitions="108,*">
                       <TextBlock Grid.Column="0" Text="Мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding Milliseconds}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -1125,12 +1129,12 @@
                   </nodify:Node.OutputConnectorTemplate>
 
                   <StackPanel Margin="12" Spacing="8" Width="240">
-                    <Grid ColumnDefinitions="78,*">
+                    <Grid views:LoopField.Key="Name" ColumnDefinitions="78,*">
                       <TextBlock Grid.Column="0" Text="Имя графа" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding Name}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
 
-                    <TextBox Text="{Binding Description}"
+                    <TextBox views:LoopField.Key="Description" Text="{Binding Description}"
                              FontSize="{StaticResource FontCaption}"
                              TextWrapping="Wrap"
                              AcceptsReturn="True"
@@ -1138,11 +1142,11 @@
                              Watermark="Описание" />
 
                     <Grid ColumnDefinitions="*,*">
-                      <CheckBox Grid.Column="0"  IsChecked="{Binding IsEnabled}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Включен" TextWrapping="Wrap" /></CheckBox>
-                      <CheckBox Grid.Column="1"  IsChecked="{Binding StopOnError}" FontSize="{StaticResource FontCaption}" Margin="8,0,0,0" ><TextBlock Text="Прервать тест при ошибке" TextWrapping="Wrap" /></CheckBox>
+                      <CheckBox views:LoopField.Key="IsEnabled" Grid.Column="0"  IsChecked="{Binding IsEnabled}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Включен" TextWrapping="Wrap" /></CheckBox>
+                      <CheckBox views:LoopField.Key="StopOnError" Grid.Column="1"  IsChecked="{Binding StopOnError}" FontSize="{StaticResource FontCaption}" Margin="8,0,0,0" ><TextBlock Text="Прервать тест при ошибке" TextWrapping="Wrap" /></CheckBox>
                     </Grid>
 
-                    <CheckBox
+                    <CheckBox views:LoopField.Key="RunOnFailure"
                               IsChecked="{Binding RunOnFailure}"
                               FontSize="{StaticResource FontCaption}" ><TextBlock Text="Выполнять при ошибке и остановке" TextWrapping="Wrap" /></CheckBox>
 
@@ -1157,7 +1161,7 @@
                       </Button.IsVisible>
                     </Button>
 
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
 
                     <TextBlock Text="{Binding StepCount, StringFormat='Шагов: {0}'}"
                                FontSize="{StaticResource FontCaption}"
@@ -1202,43 +1206,43 @@
                   </nodify:Node.OutputConnectorTemplate>
 
                   <StackPanel Margin="12" Spacing="6" Width="260">
-                    <TextBlock Text="Устройство из оборудования профиля" TextWrapping="Wrap" />
-                    <views:ConsoleDeviceSelector Devices="{Binding $parent[testviews:GraphEditorView].((vm:TestViewModel)DataContext).ConsoleDeviceChoices}"
+                    <TextBlock views:LoopField.For="DeviceId" Text="Устройство из оборудования профиля" TextWrapping="Wrap" />
+                    <views:ConsoleDeviceSelector views:LoopField.Key="DeviceId" Devices="{Binding $parent[testviews:GraphEditorView].((vm:TestViewModel)DataContext).ConsoleDeviceChoices}"
                                                  DeviceId="{Binding DeviceId, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                     <StackPanel IsVisible="{Binding UsesLegacyConnection}" Spacing="6">
-                      <TextBlock Text="Порт (пусто — из старых настроек)" TextWrapping="Wrap" />
-                      <TextBox Text="{Binding PortName}" />
-                      <TextBlock Text="Скорость" />
-                      <TextBox Text="{Binding BaudRate}" />
+                      <TextBlock views:LoopField.For="PortName" Text="Порт (пусто — из старых настроек)" TextWrapping="Wrap" />
+                      <TextBox views:LoopField.Key="PortName" Text="{Binding PortName}" />
+                      <TextBlock views:LoopField.For="BaudRate" Text="Скорость" />
+                      <TextBox views:LoopField.Key="BaudRate" Text="{Binding BaudRate}" />
                     </StackPanel>
-                    <CheckBox Content="Дождаться подключения" IsChecked="{Binding ConnectOnly}" ToolTip.Tip="Ждать появления USB-UART и открыть порт без отправки команд" />
+                    <CheckBox views:LoopField.Key="ConnectOnly" Content="Дождаться подключения" IsChecked="{Binding ConnectOnly}" ToolTip.Tip="Ждать появления USB-UART и открыть порт без отправки команд" />
                     <StackPanel IsVisible="{Binding !ConnectOnly}" Spacing="6">
-                      <ComboBox Name="SerialConsoleModePicker" SelectedIndex="{Binding ModeIndex, Mode=TwoWay}"
+                      <ComboBox views:LoopField.Key="Mode" Name="SerialConsoleModePicker" SelectedIndex="{Binding ModeIndex, Mode=TwoWay}"
                                 HorizontalAlignment="Stretch" AutomationProperties.Name="Режим обмена">
                         <ComboBoxItem Content="Отправить и прочитать ответ" />
                         <ComboBoxItem Content="Только отправить" />
                         <ComboBoxItem Content="Дождаться строки" />
                       </ComboBox>
                       <StackPanel IsVisible="{Binding ShowsCommand}" Spacing="6">
-                        <TextBlock Text="Команда" TextWrapping="Wrap" />
-                        <TextBox Text="{Binding Command}" AcceptsReturn="True" MinHeight="60" />
+                        <TextBlock views:LoopField.For="Command" Text="Команда" TextWrapping="Wrap" />
+                        <TextBox views:LoopField.Key="Command" Text="{Binding Command}" AcceptsReturn="True" MinHeight="60" />
                       </StackPanel>
                       <StackPanel IsVisible="{Binding ShowsResponse}" Spacing="6">
-                        <TextBlock Text="{Binding MarkerLabel}" TextWrapping="Wrap" />
-                        <TextBox Text="{Binding ResponseTerminator}" />
+                        <TextBlock views:LoopField.For="ResponseTerminator" Text="{Binding MarkerLabel}" TextWrapping="Wrap" />
+                        <TextBox views:LoopField.Key="ResponseTerminator" Text="{Binding ResponseTerminator}" />
                         <StackPanel IsVisible="{Binding ShowsQuietTime}" Spacing="6">
-                          <TextBlock Text="Тишина, мс" />
-                          <TextBox Text="{Binding QuietMs}" />
+                          <TextBlock views:LoopField.For="QuietMs" Text="Тишина, мс" />
+                          <TextBox views:LoopField.Key="QuietMs" Text="{Binding QuietMs}" />
                         </StackPanel>
-                        <TextBlock Text="Переменная ответа" TextWrapping="Wrap" />
-                        <TextBox Text="{Binding OutputVariableName}" />
+                        <TextBlock views:LoopField.For="OutputVariableName" Text="Переменная ответа" TextWrapping="Wrap" />
+                        <TextBox views:LoopField.Key="OutputVariableName" Text="{Binding OutputVariableName}" />
                       </StackPanel>
                     </StackPanel>
                     <StackPanel IsVisible="{Binding ShowsTimeout}" Spacing="6">
-                      <TextBlock Text="Время ожидания, мс" TextWrapping="Wrap" />
-                      <TextBox Text="{Binding TimeoutMs}" />
+                      <TextBlock views:LoopField.For="TimeoutMs" Text="Время ожидания, мс" TextWrapping="Wrap" />
+                      <TextBox views:LoopField.Key="TimeoutMs" Text="{Binding TimeoutMs}" />
                     </StackPanel>
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -1266,19 +1270,19 @@
                   </nodify:Node.OutputConnectorTemplate>
 
                   <StackPanel Margin="12" Spacing="6" Width="260">
-                    <TextBlock Text="Исполняемый файл" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding ProgramPath}" />
-                    <TextBlock Text="Аргументы: один на строку" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding Arguments}" AcceptsReturn="True" MinHeight="60" />
-                    <TextBlock Text="Рабочая папка" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding WorkingDirectory}" />
-                    <TextBlock Text="Таймаут, мс" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding TimeoutMs}" />
-                    <TextBlock Text="Код успешного завершения" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding ExpectedExitCode}" />
-                    <TextBlock Text="Префикс переменных" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding OutputPrefix}" />
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <TextBlock views:LoopField.For="ProgramPath" Text="Исполняемый файл" TextWrapping="Wrap" />
+                    <TextBox views:LoopField.Key="ProgramPath" Text="{Binding ProgramPath}" />
+                    <TextBlock views:LoopField.For="Arguments" Text="Аргументы: один на строку" TextWrapping="Wrap" />
+                    <TextBox views:LoopField.Key="Arguments" Text="{Binding Arguments}" AcceptsReturn="True" MinHeight="60" />
+                    <TextBlock views:LoopField.For="WorkingDirectory" Text="Рабочая папка" TextWrapping="Wrap" />
+                    <TextBox views:LoopField.Key="WorkingDirectory" Text="{Binding WorkingDirectory}" />
+                    <TextBlock views:LoopField.For="TimeoutMs" Text="Таймаут, мс" TextWrapping="Wrap" />
+                    <TextBox views:LoopField.Key="TimeoutMs" Text="{Binding TimeoutMs}" />
+                    <TextBlock views:LoopField.For="ExpectedExitCode" Text="Код успешного завершения" TextWrapping="Wrap" />
+                    <TextBox views:LoopField.Key="ExpectedExitCode" Text="{Binding ExpectedExitCode}" />
+                    <TextBlock views:LoopField.For="OutputPrefix" Text="Префикс переменных" TextWrapping="Wrap" />
+                    <TextBox views:LoopField.Key="OutputPrefix" Text="{Binding OutputPrefix}" />
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -1306,17 +1310,17 @@
                   </nodify:Node.OutputConnectorTemplate>
 
                   <StackPanel Margin="12" Spacing="6" Width="260">
-                    <TextBlock Text="Исходная переменная" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding SourceVariableName}" />
-                    <TextBlock Text="Формат ответа" TextWrapping="Wrap" />
-                    <ComboBox  ItemsSource="{x:Static presentation:RussianUiOptions.ParseModes}" SelectedItem="{Binding ParseMode, Mode=TwoWay}" ItemTemplate="{StaticResource RussianOptionTemplate}" HorizontalAlignment="Stretch" />
-                    <TextBlock Text="Путь поля / регулярное выражение" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding Selector}" />
-                    <TextBlock Text="Тип значения" TextWrapping="Wrap" />
-                    <ComboBox  ItemsSource="{x:Static presentation:RussianUiOptions.ValueTypes}" SelectedItem="{Binding ValueType, Mode=TwoWay}" ItemTemplate="{StaticResource RussianOptionTemplate}" HorizontalAlignment="Stretch" />
-                    <TextBlock Text="Переменная результата" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding OutputVariableName}" />
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <TextBlock views:LoopField.For="SourceVariableName" Text="Исходная переменная" TextWrapping="Wrap" />
+                    <TextBox views:LoopField.Key="SourceVariableName" Text="{Binding SourceVariableName}" />
+                    <TextBlock views:LoopField.For="ParseMode" Text="Формат ответа" TextWrapping="Wrap" />
+                    <ComboBox views:LoopField.Key="ParseMode"  ItemsSource="{x:Static presentation:RussianUiOptions.ParseModes}" SelectedItem="{Binding ParseMode, Mode=TwoWay}" ItemTemplate="{StaticResource RussianOptionTemplate}" HorizontalAlignment="Stretch" />
+                    <TextBlock views:LoopField.For="Selector" Text="Путь поля / регулярное выражение" TextWrapping="Wrap" />
+                    <TextBox views:LoopField.Key="Selector" Text="{Binding Selector}" />
+                    <TextBlock views:LoopField.For="ValueType" Text="Тип значения" TextWrapping="Wrap" />
+                    <ComboBox views:LoopField.Key="ValueType"  ItemsSource="{x:Static presentation:RussianUiOptions.ValueTypes}" SelectedItem="{Binding ValueType, Mode=TwoWay}" ItemTemplate="{StaticResource RussianOptionTemplate}" HorizontalAlignment="Stretch" />
+                    <TextBlock views:LoopField.For="OutputVariableName" Text="Переменная результата" TextWrapping="Wrap" />
+                    <TextBox views:LoopField.Key="OutputVariableName" Text="{Binding OutputVariableName}" />
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -1344,26 +1348,26 @@
                   </nodify:Node.OutputConnectorTemplate>
 
                   <StackPanel Margin="12" Spacing="6" Width="260">
-                    <TextBlock Text="Адрес устройства" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding SlaveId}" />
-                    <CheckBox IsChecked="{Binding UseCurrentSlaveId}" Content="Использовать устройство цикла" />
-                    <TextBlock Text="Регистр красного канала" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding RedAddress}" />
-                    <TextBlock Text="Регистр зелёного канала" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding GreenAddress}" />
-                    <TextBlock Text="Регистр синего канала" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding BlueAddress}" />
-                    <TextBlock Text="Регистр белого канала" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding WhiteAddress}" />
-                    <TextBlock Text="Ожидаемый цвет" TextWrapping="Wrap" />
-                    <ComboBox  ItemsSource="{x:Static presentation:RussianUiOptions.LedColors}" SelectedItem="{Binding ExpectedColor, Mode=TwoWay}" ItemTemplate="{StaticResource RussianOptionTemplate}" HorizontalAlignment="Stretch" />
-                    <TextBlock Text="Разница каналов" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding ColorMargin}" />
-                    <TextBlock Text="Порог яркости" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding MinIntensity}" />
-                    <TextBlock Text="Префикс результата" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding OutputPrefix}" />
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <TextBlock views:LoopField.For="SlaveId" Text="Адрес устройства" TextWrapping="Wrap" />
+                    <TextBox views:LoopField.Key="SlaveId" Text="{Binding SlaveId}" />
+                    <CheckBox views:LoopField.Key="UseCurrentSlaveId" IsChecked="{Binding UseCurrentSlaveId}" Content="Использовать устройство цикла" />
+                    <TextBlock views:LoopField.For="RedAddress" Text="Регистр красного канала" TextWrapping="Wrap" />
+                    <TextBox views:LoopField.Key="RedAddress" Text="{Binding RedAddress}" />
+                    <TextBlock views:LoopField.For="GreenAddress" Text="Регистр зелёного канала" TextWrapping="Wrap" />
+                    <TextBox views:LoopField.Key="GreenAddress" Text="{Binding GreenAddress}" />
+                    <TextBlock views:LoopField.For="BlueAddress" Text="Регистр синего канала" TextWrapping="Wrap" />
+                    <TextBox views:LoopField.Key="BlueAddress" Text="{Binding BlueAddress}" />
+                    <TextBlock views:LoopField.For="WhiteAddress" Text="Регистр белого канала" TextWrapping="Wrap" />
+                    <TextBox views:LoopField.Key="WhiteAddress" Text="{Binding WhiteAddress}" />
+                    <TextBlock views:LoopField.For="ExpectedColor" Text="Ожидаемый цвет" TextWrapping="Wrap" />
+                    <ComboBox views:LoopField.Key="ExpectedColor"  ItemsSource="{x:Static presentation:RussianUiOptions.LedColors}" SelectedItem="{Binding ExpectedColor, Mode=TwoWay}" ItemTemplate="{StaticResource RussianOptionTemplate}" HorizontalAlignment="Stretch" />
+                    <TextBlock views:LoopField.For="ColorMargin" Text="Разница каналов" TextWrapping="Wrap" />
+                    <TextBox views:LoopField.Key="ColorMargin" Text="{Binding ColorMargin}" />
+                    <TextBlock views:LoopField.For="MinIntensity" Text="Порог яркости" TextWrapping="Wrap" />
+                    <TextBox views:LoopField.Key="MinIntensity" Text="{Binding MinIntensity}" />
+                    <TextBlock views:LoopField.For="OutputPrefix" Text="Префикс результата" TextWrapping="Wrap" />
+                    <TextBox views:LoopField.Key="OutputPrefix" Text="{Binding OutputPrefix}" />
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -1391,35 +1395,35 @@
                   </nodify:Node.OutputConnectorTemplate>
 
                   <StackPanel Margin="12" Spacing="8" Width="220">
-                    <CheckBox IsChecked="{Binding RepeatOnSameSlave}" Content="Повтор на одном устройстве" />
+                    <CheckBox views:LoopField.Key="RepeatOnSameSlave" IsChecked="{Binding RepeatOnSameSlave}" Content="Повтор на одном устройстве" />
                     <StackPanel IsVisible="{Binding RepeatOnSameSlave}" Spacing="6">
                       <TextBlock Text="Число повторов / имя счётчика" />
-                      <TextBox Text="{Binding RepeatCount}" />
-                      <TextBox Text="{Binding IndexVariable}" />
-                      <CheckBox IsChecked="{Binding UntilSuccess}" Content="До первого успеха" />
-                      <TextBlock Text="Пауза между повторами, мс" />
-                      <TextBox Text="{Binding RepeatDelayMs}" />
+                      <TextBox views:LoopField.Key="RepeatCount" Text="{Binding RepeatCount}" />
+                      <TextBox views:LoopField.Key="IndexVariable" Text="{Binding IndexVariable}" />
+                      <CheckBox views:LoopField.Key="UntilSuccess" IsChecked="{Binding UntilSuccess}" Content="До первого успеха" />
+                      <TextBlock views:LoopField.For="RepeatDelayMs" Text="Пауза между повторами, мс" />
+                      <TextBox views:LoopField.Key="RepeatDelayMs" Text="{Binding RepeatDelayMs}" />
                     </StackPanel>
-                    <Grid ColumnDefinitions="86,*">
+                    <Grid views:LoopField.Key="FromSlaveId" ColumnDefinitions="86,*">
                       <TextBlock Grid.Column="0" Text="С:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding FromSlaveId}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
 
-                    <Grid ColumnDefinitions="86,*">
+                    <Grid views:LoopField.Key="ToSlaveId" ColumnDefinitions="86,*">
                       <TextBlock Grid.Column="0" Text="По:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding ToSlaveId}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
 
-                    <Grid ColumnDefinitions="86,*">
+                    <Grid views:LoopField.Key="Step" ColumnDefinitions="86,*">
                       <TextBlock Grid.Column="0" Text="Шаг:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding Step}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
 
-                    <CheckBox
+                    <CheckBox views:LoopField.Key="StopOnError"
                               IsChecked="{Binding StopOnError}"
                               FontSize="{StaticResource FontCaption}" ><TextBlock Text="Стоп при ошибке" TextWrapping="Wrap" /></CheckBox>
 
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
 
                     <Button Content="Редактировать тело"
                             x:CompileBindings="False"
@@ -1454,9 +1458,9 @@
                     </DataTemplate>
                   </nodify:Node.OutputConnectorTemplate>
                   <StackPanel Margin="12" Spacing="8" Width="280">
-                    <TextBlock Text="Область Modbus" />
-                    <ComboBox ItemsSource="{Binding RegisterAreas}" ItemTemplate="{StaticResource RussianOptionTemplate}" SelectedItem="{Binding RegisterArea}" HorizontalAlignment="Stretch" />
-                    <Grid ColumnDefinitions="108,*,Auto">
+                    <TextBlock views:LoopField.For="RegisterArea" Text="Область Modbus" />
+                    <ComboBox views:LoopField.Key="RegisterArea" ItemsSource="{Binding RegisterAreas}" ItemTemplate="{StaticResource RussianOptionTemplate}" SelectedItem="{Binding RegisterArea}" HorizontalAlignment="Stretch" />
+                    <Grid views:LoopField.Key="SlaveId" ColumnDefinitions="108,*,Auto">
                       <TextBlock Grid.Column="0" Text="Адрес устройства:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <ComboBox Grid.Column="1" IsVisible="{Binding IsConnected}" ItemsSource="{Binding AvailableSlaves}" SelectedItem="{Binding SelectedSlave}" FontSize="{StaticResource FontCaption}" HorizontalAlignment="Stretch">
                         <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" FontSize="{StaticResource FontCaption}" /></DataTemplate></ComboBox.ItemTemplate>
@@ -1467,9 +1471,9 @@
                         <TextBlock Text="{Binding SlaveId}" FontSize="{StaticResource FontCaption}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                       </StackPanel>
                     </Grid>
-                    <CheckBox  IsChecked="{Binding UseCurrentSlaveId}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Устройство из цикла" TextWrapping="Wrap" /></CheckBox>
-                    <CheckBox  IsChecked="{Binding LiveRead}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Прямое чтение устройства" TextWrapping="Wrap" /></CheckBox>
-                    <Grid ColumnDefinitions="50,*,70">
+                    <CheckBox views:LoopField.Key="UseCurrentSlaveId"  IsChecked="{Binding UseCurrentSlaveId}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Устройство из цикла" TextWrapping="Wrap" /></CheckBox>
+                    <CheckBox views:LoopField.Key="LiveRead"  IsChecked="{Binding LiveRead}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Прямое чтение устройства" TextWrapping="Wrap" /></CheckBox>
+                    <Grid views:LoopField.Key="Address" ColumnDefinitions="50,*,70">
                       <TextBlock Grid.Column="0" Text="Адрес:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <ComboBox Grid.Column="1" IsVisible="{Binding ShowRegisterSelector}" ItemsSource="{Binding AvailableRegisters}" SelectedItem="{Binding SelectedRegister}" FontSize="{StaticResource FontCaption}" HorizontalAlignment="Stretch">
                         <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" ToolTip.Tip="{Binding}" TextTrimming="CharacterEllipsis" FontSize="{StaticResource FontCaption}" /></DataTemplate></ComboBox.ItemTemplate>
@@ -1480,15 +1484,15 @@
                                          FontSize="{StaticResource FontCaption}" TextWrapping="Wrap"
                                          Foreground="{DynamicResource TextSecondaryBrush}" />
 
-                    <Grid ColumnDefinitions="108,*">
+                    <Grid views:LoopField.Key="ExpectedValue" ColumnDefinitions="108,*">
                       <TextBlock Grid.Column="0" Text="Значение:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding ExpectedValue}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <Grid ColumnDefinitions="108,*">
+                    <Grid views:LoopField.Key="TimeoutMs" ColumnDefinitions="108,*">
                       <TextBlock Grid.Column="0" Text="Таймаут мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding TimeoutMs}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -1517,25 +1521,25 @@
                   </nodify:Node.OutputConnectorTemplate>
 
                   <StackPanel Margin="12" Spacing="8" Width="320">
-                    <CheckBox  IsChecked="{Binding RunArpdBat}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Запускать файл arpd.bat" TextWrapping="Wrap" /></CheckBox>
-                    <Grid ColumnDefinitions="104,*">
+                    <CheckBox views:LoopField.Key="RunArpdBat"  IsChecked="{Binding RunArpdBat}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Запускать файл arpd.bat" TextWrapping="Wrap" /></CheckBox>
+                    <Grid views:LoopField.Key="ArpdBatPath" ColumnDefinitions="104,*">
                       <TextBlock Grid.Column="0" Text="Путь к командному файлу:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding ArpdBatPath}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <Grid ColumnDefinitions="104,*">
+                    <Grid views:LoopField.Key="Command" ColumnDefinitions="104,*">
                       <TextBlock Grid.Column="0" Text="Команда:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding Command}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <Grid ColumnDefinitions="104,*">
+                    <Grid views:LoopField.Key="Arguments" ColumnDefinitions="104,*">
                       <TextBlock Grid.Column="0" Text="Аргументы:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding Arguments}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <Grid ColumnDefinitions="104,*">
+                    <Grid views:LoopField.Key="TimeoutMs" ColumnDefinitions="104,*">
                       <TextBlock Grid.Column="0" Text="Таймаут, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding TimeoutMs}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <CheckBox  IsChecked="{Binding FailOnError}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Ошибка ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <CheckBox views:LoopField.Key="FailOnError"  IsChecked="{Binding FailOnError}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Ошибка ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -1564,24 +1568,24 @@
                   </nodify:Node.OutputConnectorTemplate>
 
                   <StackPanel Margin="12" Spacing="8" Width="340">
-                    <Grid ColumnDefinitions="104,*">
+                    <Grid views:LoopField.Key="BatchPath" ColumnDefinitions="104,*">
                       <TextBlock Grid.Column="0" Text="Путь к командному файлу:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding BatchPath}" Watermark="set_mac_pro.bat" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <Grid ColumnDefinitions="104,*">
+                    <Grid views:LoopField.Key="MacVariableName" ColumnDefinitions="104,*">
                       <TextBlock Grid.Column="0" Text="Переменная MAC:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding MacVariableName}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <Grid ColumnDefinitions="104,*">
+                    <Grid views:LoopField.Key="BoardVersion" ColumnDefinitions="104,*">
                       <TextBlock Grid.Column="0" Text="Версия платы:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding BoardVersion}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <Grid ColumnDefinitions="104,*">
+                    <Grid views:LoopField.Key="TimeoutMs" ColumnDefinitions="104,*">
                       <TextBlock Grid.Column="0" Text="Таймаут, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding TimeoutMs}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <CheckBox  IsChecked="{Binding FailOnError}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Ошибка ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <CheckBox views:LoopField.Key="FailOnError"  IsChecked="{Binding FailOnError}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Ошибка ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -1597,14 +1601,14 @@
                   <nodify:Node.OutputConnectorTemplate><DataTemplate x:DataType="vm:ConnectorViewModel"><nodify:NodeOutput Header="{Binding DisplayTitle}" IsConnected="{Binding IsConnected, Mode=TwoWay}" Anchor="{Binding Anchor, Mode=OneWayToSource}" /></DataTemplate></nodify:Node.OutputConnectorTemplate>
                   <StackPanel Margin="8" Spacing="6" Width="320">
                     <TextBlock Text="Отправка ≠ подтверждение записи MAC" TextWrapping="Wrap" FontSize="{StaticResource FontCaption}" />
-                    <Grid ColumnDefinitions="110,*"><TextBlock Text="IPv4 устройства:" /><TextBox Grid.Column="1" Text="{Binding DestinationIp}" /></Grid>
-                    <Grid ColumnDefinitions="110,*"><TextBlock Text="IPv4 стенда:" /><TextBox Grid.Column="1" Text="{Binding LocalIp}" /></Grid>
-                    <Grid ColumnDefinitions="110,*"><TextBlock Text="Порт стенда:" /><TextBox Grid.Column="1" Text="{Binding LocalPort}" /></Grid>
-                    <Grid ColumnDefinitions="110,*"><TextBlock Text="Порт UDP:" /><TextBox Grid.Column="1" Text="{Binding UdpPort}" /></Grid>
-                    <Grid ColumnDefinitions="110,*"><TextBlock Text="Переменная MAC:" /><TextBox Grid.Column="1" Text="{Binding MacVariableName}" /></Grid>
-                    <Grid ColumnDefinitions="110,*"><TextBlock Text="Таймаут, мс:" /><TextBox Grid.Column="1" Text="{Binding TimeoutMs}" /></Grid>
-                    <CheckBox  IsChecked="{Binding FailOnError}" ><TextBlock Text="Ошибка ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <Grid views:LoopField.Key="DestinationIp" ColumnDefinitions="110,*"><TextBlock Text="IPv4 устройства:" /><TextBox Grid.Column="1" Text="{Binding DestinationIp}" /></Grid>
+                    <Grid views:LoopField.Key="LocalIp" ColumnDefinitions="110,*"><TextBlock Text="IPv4 стенда:" /><TextBox Grid.Column="1" Text="{Binding LocalIp}" /></Grid>
+                    <Grid views:LoopField.Key="LocalPort" ColumnDefinitions="110,*"><TextBlock Text="Порт стенда:" /><TextBox Grid.Column="1" Text="{Binding LocalPort}" /></Grid>
+                    <Grid views:LoopField.Key="UdpPort" ColumnDefinitions="110,*"><TextBlock Text="Порт UDP:" /><TextBox Grid.Column="1" Text="{Binding UdpPort}" /></Grid>
+                    <Grid views:LoopField.Key="MacVariableName" ColumnDefinitions="110,*"><TextBlock Text="Переменная MAC:" /><TextBox Grid.Column="1" Text="{Binding MacVariableName}" /></Grid>
+                    <Grid views:LoopField.Key="TimeoutMs" ColumnDefinitions="110,*"><TextBlock Text="Таймаут, мс:" /><TextBox Grid.Column="1" Text="{Binding TimeoutMs}" /></Grid>
+                    <CheckBox views:LoopField.Key="FailOnError"  IsChecked="{Binding FailOnError}" ><TextBlock Text="Ошибка ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -1620,12 +1624,12 @@
                   <nodify:Node.OutputConnectorTemplate><DataTemplate x:DataType="vm:ConnectorViewModel"><nodify:NodeOutput Header="{Binding DisplayTitle}" IsConnected="{Binding IsConnected, Mode=TwoWay}" Anchor="{Binding Anchor, Mode=OneWayToSource}" /></DataTemplate></nodify:Node.OutputConnectorTemplate>
                   <StackPanel Margin="8" Spacing="6" Width="390">
                     <TextBlock Text="Старые PSW: проверка версии, загрузка и повторная самопроверка" TextWrapping="Wrap" FontSize="{StaticResource FontCaption}" />
-                    <Grid ColumnDefinitions="115,*"><TextBlock Text="Адрес устройства:" /><TextBox Grid.Column="1" Text="{Binding BaseUrl}" /></Grid>
-                    <Grid ColumnDefinitions="115,*"><TextBlock Text="Файл .img:" /><TextBox Grid.Column="1" Text="{Binding FirmwarePath}" /></Grid>
-                    <Grid ColumnDefinitions="115,*"><TextBlock Text="Версия:" /><TextBox Grid.Column="1" Text="{Binding TargetVersion}" /></Grid>
-                    <Grid ColumnDefinitions="115,*"><TextBlock Text="Версия из:" /><TextBox Grid.Column="1" Text="{Binding VersionVariable}" /></Grid>
-                    <CheckBox  IsChecked="{Binding ForceUpdate}" ><TextBlock Text="Прошивать даже при более новой версии" TextWrapping="Wrap" /></CheckBox>
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <Grid views:LoopField.Key="BaseUrl" ColumnDefinitions="115,*"><TextBlock Text="Адрес устройства:" /><TextBox Grid.Column="1" Text="{Binding BaseUrl}" /></Grid>
+                    <Grid views:LoopField.Key="FirmwarePath" ColumnDefinitions="115,*"><TextBlock Text="Файл .img:" /><TextBox Grid.Column="1" Text="{Binding FirmwarePath}" /></Grid>
+                    <Grid views:LoopField.Key="TargetVersion" ColumnDefinitions="115,*"><TextBlock Text="Версия:" /><TextBox Grid.Column="1" Text="{Binding TargetVersion}" /></Grid>
+                    <Grid views:LoopField.Key="VersionVariable" ColumnDefinitions="115,*"><TextBlock Text="Версия из:" /><TextBox Grid.Column="1" Text="{Binding VersionVariable}" /></Grid>
+                    <CheckBox views:LoopField.Key="ForceUpdate"  IsChecked="{Binding ForceUpdate}" ><TextBlock Text="Прошивать даже при более новой версии" TextWrapping="Wrap" /></CheckBox>
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -1658,45 +1662,45 @@
                       <TextBlock Grid.Column="0" Text="Режим:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding Mode, Mode=OneWay, Converter={StaticResource RussianUiText}}" IsReadOnly="True" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <Grid ColumnDefinitions="128,*">
+                    <Grid views:LoopField.Key="PacketSizeBytes" ColumnDefinitions="128,*">
                       <TextBlock Grid.Column="0" Text="Размер пакета, байт:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding PacketSizeBytes}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <Grid ColumnDefinitions="128,*">
+                    <Grid views:LoopField.Key="UdpPort" ColumnDefinitions="128,*">
                       <TextBlock Grid.Column="0" Text="Порт UDP:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding UdpPort}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <Grid ColumnDefinitions="128,*">
+                    <Grid views:LoopField.Key="DurationMs" ColumnDefinitions="128,*">
                       <TextBlock Grid.Column="0" Text="Длительность, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding DurationMs}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <Grid ColumnDefinitions="128,*">
+                    <Grid views:LoopField.Key="WarmupMs" ColumnDefinitions="128,*">
                       <TextBlock Grid.Column="0" Text="Прогрев, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding WarmupMs}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <Grid ColumnDefinitions="128,*">
+                    <Grid views:LoopField.Key="InterPairDelayMs" ColumnDefinitions="128,*">
                       <TextBlock Grid.Column="0" Text="Пауза между парами, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding InterPairDelayMs}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <Grid ColumnDefinitions="128,*">
+                    <Grid views:LoopField.Key="AllowedLossPercent" ColumnDefinitions="128,*">
                       <TextBlock Grid.Column="0" Text="Допустимые потери, %:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding AllowedLossPercent}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <Grid ColumnDefinitions="128,*">
+                    <Grid views:LoopField.Key="AllowedTxDeficitPercent" ColumnDefinitions="128,*">
                       <TextBlock Grid.Column="0" Text="Недобор скорости передачи, %:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding AllowedTxDeficitPercent}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <Grid ColumnDefinitions="128,*">
+                    <Grid views:LoopField.Key="OutputVariableName" ColumnDefinitions="128,*">
                       <TextBlock Grid.Column="0" Text="Переменная результата:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1" Text="{Binding OutputVariableName}" FontSize="{StaticResource FontCaption}" />
                     </Grid>
-                    <Button Content="Настроить пары…" Command="{Binding EditPairsCommand}" />
-                    <TextBlock Text="{Binding PairsSummary}" TextWrapping="Wrap" FontSize="{StaticResource FontCaption}" />
-                    <Button Content="Взять пары из плана сети" Command="{Binding ImportNetworkPlanCommand}" />
-                    <TextBlock Text="{Binding NetworkPlanStatus}" TextWrapping="Wrap" FontSize="{StaticResource FontCaption}" />
-                    <CheckBox  IsChecked="{Binding Bidirectional}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Проверять оба направления" TextWrapping="Wrap" /></CheckBox>
-                    <CheckBox  IsChecked="{Binding FailOnError}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Ошибка ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <Button views:LoopField.Key="PortsText" Content="Настроить пары…" Command="{Binding EditPairsCommand}" />
+                    <TextBlock views:LoopField.For="PortsText" Text="{Binding PairsSummary}" TextWrapping="Wrap" FontSize="{StaticResource FontCaption}" />
+                    <Button views:LoopField.Key="ImportNetworkPlan" Content="Взять пары из плана сети" Command="{Binding ImportNetworkPlanCommand}" />
+                    <TextBlock views:LoopField.For="ImportNetworkPlan" Text="{Binding NetworkPlanStatus}" TextWrapping="Wrap" FontSize="{StaticResource FontCaption}" />
+                    <CheckBox views:LoopField.Key="Bidirectional"  IsChecked="{Binding Bidirectional}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Проверять оба направления" TextWrapping="Wrap" /></CheckBox>
+                    <CheckBox views:LoopField.Key="FailOnError"  IsChecked="{Binding FailOnError}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Ошибка ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -1708,13 +1712,13 @@
                   <nodify:Node.InputConnectorTemplate><DataTemplate x:DataType="vm:ConnectorViewModel"><nodify:NodeInput Header="{Binding DisplayTitle}" IsConnected="{Binding IsConnected, Mode=TwoWay}" Anchor="{Binding Anchor, Mode=OneWayToSource}" /></DataTemplate></nodify:Node.InputConnectorTemplate>
                   <nodify:Node.OutputConnectorTemplate><DataTemplate x:DataType="vm:ConnectorViewModel"><nodify:NodeOutput Header="{Binding DisplayTitle}" IsConnected="{Binding IsConnected, Mode=TwoWay}" Anchor="{Binding Anchor, Mode=OneWayToSource}" /></DataTemplate></nodify:Node.OutputConnectorTemplate>
                   <StackPanel Margin="12" Spacing="8" Width="350">
-                    <Grid ColumnDefinitions="120,*"><TextBlock Grid.Column="0" Text="Базовый адрес:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding BaseUrl}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="120,*"><TextBlock Grid.Column="0" Text="Путь запроса:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding Endpoint}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="120,*"><TextBlock Grid.Column="0" Text="Тип ответа:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><ComboBox Grid.Column="1" ItemsSource="{Binding ResponseTypes}" ItemTemplate="{StaticResource RussianOptionTemplate}" SelectedItem="{Binding ResponseType, Mode=TwoWay}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="120,*"><TextBlock Grid.Column="0" Text="Таймаут, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding TimeoutMs}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="120,*"><TextBlock Grid.Column="0" Text="Переменная результата:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding OutputVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <CheckBox  IsChecked="{Binding FailOnError}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Ошибка ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <Grid views:LoopField.Key="BaseUrl" ColumnDefinitions="120,*"><TextBlock Grid.Column="0" Text="Базовый адрес:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding BaseUrl}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="Endpoint" ColumnDefinitions="120,*"><TextBlock Grid.Column="0" Text="Путь запроса:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding Endpoint}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="ResponseType" ColumnDefinitions="120,*"><TextBlock Grid.Column="0" Text="Тип ответа:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><ComboBox Grid.Column="1" ItemsSource="{Binding ResponseTypes}" ItemTemplate="{StaticResource RussianOptionTemplate}" SelectedItem="{Binding ResponseType, Mode=TwoWay}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="TimeoutMs" ColumnDefinitions="120,*"><TextBlock Grid.Column="0" Text="Таймаут, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding TimeoutMs}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="OutputVariableName" ColumnDefinitions="120,*"><TextBlock Grid.Column="0" Text="Переменная результата:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding OutputVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <CheckBox views:LoopField.Key="FailOnError"  IsChecked="{Binding FailOnError}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Ошибка ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -1726,13 +1730,13 @@
                   <nodify:Node.InputConnectorTemplate><DataTemplate x:DataType="vm:ConnectorViewModel"><nodify:NodeInput Header="{Binding DisplayTitle}" IsConnected="{Binding IsConnected, Mode=TwoWay}" Anchor="{Binding Anchor, Mode=OneWayToSource}" /></DataTemplate></nodify:Node.InputConnectorTemplate>
                   <nodify:Node.OutputConnectorTemplate><DataTemplate x:DataType="vm:ConnectorViewModel"><nodify:NodeOutput Header="{Binding DisplayTitle}" IsConnected="{Binding IsConnected, Mode=TwoWay}" Anchor="{Binding Anchor, Mode=OneWayToSource}" /></DataTemplate></nodify:Node.OutputConnectorTemplate>
                   <StackPanel Margin="12" Spacing="8" Width="340">
-                    <Grid ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Переменная серийного номера:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding SerialVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Смещение серийного номера:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding SerialOffset}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Префикс MAC:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding MacPrefix}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Переменная короткого номера:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding SerialShortVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Переменная MAC:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding MacVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <CheckBox  IsChecked="{Binding FailOnError}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Ошибка ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <Grid views:LoopField.Key="SerialVariableName" ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Переменная серийного номера:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding SerialVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="SerialOffset" ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Смещение серийного номера:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding SerialOffset}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="MacPrefix" ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Префикс MAC:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding MacPrefix}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="SerialShortVariableName" ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Переменная короткого номера:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding SerialShortVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="MacVariableName" ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Переменная MAC:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding MacVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <CheckBox views:LoopField.Key="FailOnError"  IsChecked="{Binding FailOnError}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Ошибка ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -1744,13 +1748,13 @@
                   <nodify:Node.InputConnectorTemplate><DataTemplate x:DataType="vm:ConnectorViewModel"><nodify:NodeInput Header="{Binding DisplayTitle}" IsConnected="{Binding IsConnected, Mode=TwoWay}" Anchor="{Binding Anchor, Mode=OneWayToSource}" /></DataTemplate></nodify:Node.InputConnectorTemplate>
                   <nodify:Node.OutputConnectorTemplate><DataTemplate x:DataType="vm:ConnectorViewModel"><nodify:NodeOutput Header="{Binding DisplayTitle}" IsConnected="{Binding IsConnected, Mode=TwoWay}" Anchor="{Binding Anchor, Mode=OneWayToSource}" /></DataTemplate></nodify:Node.OutputConnectorTemplate>
                   <StackPanel Margin="12" Spacing="8" Width="320">
-                    <Grid ColumnDefinitions="104,*"><TextBlock Grid.Column="0" Text="Первая переменная:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding LeftVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="104,*"><TextBlock Grid.Column="0" Text="Вторая переменная:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding RightVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="104,*"><TextBlock Grid.Column="0" Text="Тип сравнения:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><ComboBox Grid.Column="1" FontSize="{StaticResource FontCaption}"  ItemsSource="{x:Static presentation:RussianUiOptions.ComparisonTypes}" SelectedItem="{Binding ComparisonType, Mode=TwoWay}" ItemTemplate="{StaticResource RussianOptionTemplate}" HorizontalAlignment="Stretch" /></Grid>
-                    <Grid ColumnDefinitions="104,*"><TextBlock Grid.Column="0" Text="Сообщение об ошибке:" VerticalAlignment="Top" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding FailMessage}" FontSize="{StaticResource FontCaption}" TextWrapping="Wrap" AcceptsReturn="True" Height="52" /></Grid>
-                    <TextBox Text="{Binding ResultVariableName}" Watermark="Переменная результата" FontSize="{StaticResource FontCaption}"
+                    <Grid views:LoopField.Key="LeftVariableName" ColumnDefinitions="104,*"><TextBlock Grid.Column="0" Text="Первая переменная:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding LeftVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="RightVariableName" ColumnDefinitions="104,*"><TextBlock Grid.Column="0" Text="Вторая переменная:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding RightVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="ComparisonType" ColumnDefinitions="104,*"><TextBlock Grid.Column="0" Text="Тип сравнения:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><ComboBox Grid.Column="1" FontSize="{StaticResource FontCaption}"  ItemsSource="{x:Static presentation:RussianUiOptions.ComparisonTypes}" SelectedItem="{Binding ComparisonType, Mode=TwoWay}" ItemTemplate="{StaticResource RussianOptionTemplate}" HorizontalAlignment="Stretch" /></Grid>
+                    <Grid views:LoopField.Key="FailMessage" ColumnDefinitions="104,*"><TextBlock Grid.Column="0" Text="Сообщение об ошибке:" VerticalAlignment="Top" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding FailMessage}" FontSize="{StaticResource FontCaption}" TextWrapping="Wrap" AcceptsReturn="True" Height="52" /></Grid>
+                    <TextBox views:LoopField.Key="ResultVariableName" Text="{Binding ResultVariableName}" Watermark="Переменная результата" FontSize="{StaticResource FontCaption}"
                              ToolTip.Tip="Необязательно. Сохраняет значения .Passed и .Value для отчёта." />
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -1762,21 +1766,21 @@
                   <nodify:Node.InputConnectorTemplate><DataTemplate x:DataType="vm:ConnectorViewModel"><nodify:NodeInput Header="{Binding DisplayTitle}" IsConnected="{Binding IsConnected, Mode=TwoWay}" Anchor="{Binding Anchor, Mode=OneWayToSource}" /></DataTemplate></nodify:Node.InputConnectorTemplate>
                   <nodify:Node.OutputConnectorTemplate><DataTemplate x:DataType="vm:ConnectorViewModel"><nodify:NodeOutput Header="{Binding DisplayTitle}" IsConnected="{Binding IsConnected, Mode=TwoWay}" Anchor="{Binding Anchor, Mode=OneWayToSource}" /></DataTemplate></nodify:Node.OutputConnectorTemplate>
                   <StackPanel Margin="12" Spacing="8" Width="350">
-                    <Grid ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Переменная:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding VariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Ожидаемое значение:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding ExpectedValue}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Тип сравнения:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><ComboBox Grid.Column="1" FontSize="{StaticResource FontCaption}"  ItemsSource="{x:Static presentation:RussianUiOptions.ComparisonTypes}" SelectedItem="{Binding ComparisonType, Mode=TwoWay}" ItemTemplate="{StaticResource RussianOptionTemplate}" HorizontalAlignment="Stretch" /></Grid>
-                    <Grid ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Обновление значения:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><ComboBox Grid.Column="1" ItemsSource="{Binding PollActions}" ItemTemplate="{StaticResource RussianOptionTemplate}" SelectedItem="{Binding PollAction, Mode=TwoWay}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Базовый адрес:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding BaseUrl}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Путь запроса:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding Endpoint}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Тип ответа:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><ComboBox Grid.Column="1" ItemsSource="{Binding ResponseTypes}" ItemTemplate="{StaticResource RussianOptionTemplate}" SelectedItem="{Binding ResponseType, Mode=TwoWay}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Таймаут запроса, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding RequestTimeoutMs}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Таймаут, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding TimeoutMs}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Интервал, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding IntervalMs}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Строка отчёта:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding ReportName}" Watermark="Название измерения" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <TextBox Text="{Binding ResultVariableName}" Watermark="Переменная результата" FontSize="{StaticResource FontCaption}"
+                    <Grid views:LoopField.Key="VariableName" ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Переменная:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding VariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="ExpectedValue" ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Ожидаемое значение:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding ExpectedValue}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="ComparisonType" ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Тип сравнения:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><ComboBox Grid.Column="1" FontSize="{StaticResource FontCaption}"  ItemsSource="{x:Static presentation:RussianUiOptions.ComparisonTypes}" SelectedItem="{Binding ComparisonType, Mode=TwoWay}" ItemTemplate="{StaticResource RussianOptionTemplate}" HorizontalAlignment="Stretch" /></Grid>
+                    <Grid views:LoopField.Key="PollAction" ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Обновление значения:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><ComboBox Grid.Column="1" ItemsSource="{Binding PollActions}" ItemTemplate="{StaticResource RussianOptionTemplate}" SelectedItem="{Binding PollAction, Mode=TwoWay}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="BaseUrl" ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Базовый адрес:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding BaseUrl}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="Endpoint" ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Путь запроса:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding Endpoint}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="ResponseType" ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Тип ответа:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><ComboBox Grid.Column="1" ItemsSource="{Binding ResponseTypes}" ItemTemplate="{StaticResource RussianOptionTemplate}" SelectedItem="{Binding ResponseType, Mode=TwoWay}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="RequestTimeoutMs" ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Таймаут запроса, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding RequestTimeoutMs}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="TimeoutMs" ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Таймаут, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding TimeoutMs}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="IntervalMs" ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Интервал, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding IntervalMs}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="ReportName" ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Строка отчёта:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding ReportName}" Watermark="Название измерения" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <TextBox views:LoopField.Key="ResultVariableName" Text="{Binding ResultVariableName}" Watermark="Переменная результата" FontSize="{StaticResource FontCaption}"
                              ToolTip.Tip="Необязательно. Сохраняет итог сравнения и последнее полученное значение." />
-                    <CheckBox  IsChecked="{Binding FailOnTimeout}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Таймаут ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <CheckBox views:LoopField.Key="FailOnTimeout"  IsChecked="{Binding FailOnTimeout}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Таймаут ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -1789,20 +1793,20 @@
                   <nodify:Node.InputConnectorTemplate><DataTemplate x:DataType="vm:ConnectorViewModel"><nodify:NodeInput Header="{Binding DisplayTitle}" IsConnected="{Binding IsConnected, Mode=TwoWay}" Anchor="{Binding Anchor, Mode=OneWayToSource}" /></DataTemplate></nodify:Node.InputConnectorTemplate>
                   <nodify:Node.OutputConnectorTemplate><DataTemplate x:DataType="vm:ConnectorViewModel"><nodify:NodeOutput Header="{Binding DisplayTitle}" IsConnected="{Binding IsConnected, Mode=TwoWay}" Anchor="{Binding Anchor, Mode=OneWayToSource}" /></DataTemplate></nodify:Node.OutputConnectorTemplate>
                   <StackPanel Margin="12" Spacing="8" Width="340">
-                    <Grid ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Переменная отчёта:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding ReportVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="ReportVariableName" ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Переменная отчёта:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding ReportVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
                     <Grid ColumnDefinitions="128,*,8,90">
                       <TextBlock Grid.Column="0" Text="Серийный номер для отчёта:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,8,0" />
-                      <TextBox Grid.Column="1" Text="{Binding SerialVariableName}" FontSize="{StaticResource FontCaption}"
+                      <TextBox views:LoopField.Key="SerialVariableName" Grid.Column="1" Text="{Binding SerialVariableName}" FontSize="{StaticResource FontCaption}"
                                Watermark="Переменная"
                                ToolTip.Tip="Имя переменной с полным серийным номером, который будет передан в отчёте" />
-                      <TextBox Grid.Column="3" Text="{Binding ExpectedSerialPrefix}" FontSize="{StaticResource FontCaption}"
+                      <TextBox views:LoopField.Key="ExpectedSerialPrefix" Grid.Column="3" Text="{Binding ExpectedSerialPrefix}" FontSize="{StaticResource FontCaption}"
                                Watermark="Префикс"
                                ToolTip.Tip="Проверяет начало номера. При включённом справочнике применяется диапазон выбранного изделия." />
                     </Grid>
-                    <Grid ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Тип проверки:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding TestType, Converter={StaticResource ServerTestType}, Mode=TwoWay}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <CheckBox IsChecked="{Binding IncludeAllVariables}" FontSize="{StaticResource FontCaption}"
+                    <Grid views:LoopField.Key="TestType" ColumnDefinitions="128,*"><TextBlock Grid.Column="0" Text="Тип проверки:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding TestType, Converter={StaticResource ServerTestType}, Mode=TwoWay}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <CheckBox views:LoopField.Key="IncludeAllVariables" IsChecked="{Binding IncludeAllVariables}" FontSize="{StaticResource FontCaption}"
                               ToolTip.Tip="Действует при автоматическом составе отчёта"><TextBlock Text="Включать все переменные" TextWrapping="Wrap" /></CheckBox>
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -1815,34 +1819,34 @@
                   <nodify:Node.OutputConnectorTemplate><DataTemplate x:DataType="vm:ConnectorViewModel"><nodify:NodeOutput Header="{Binding DisplayTitle}" IsConnected="{Binding IsConnected, Mode=TwoWay}" Anchor="{Binding Anchor, Mode=OneWayToSource}" /></DataTemplate></nodify:Node.OutputConnectorTemplate>
                   <StackPanel Margin="12" Spacing="8" Width="350">
                     <StackPanel Spacing="4">
-                      <CheckBox Content="Принтер из настроек" IsChecked="{Binding UseDefaultPrinter, Mode=TwoWay}"
+                      <CheckBox views:LoopField.Key="UseDefaultPrinter" Content="Принтер из настроек" IsChecked="{Binding UseDefaultPrinter, Mode=TwoWay}"
                                 IsEnabled="{Binding $parent[testviews:GraphEditorView].((vm:TestViewModel)DataContext).CanEditGraph}"
                                 FontSize="{StaticResource FontCaption}"
                                 ToolTip.Tip="Если принтер по умолчанию не задан, используется имя из ноды." />
-                      <views:PrinterPicker PrinterName="{Binding PrinterName, Mode=TwoWay}"
+                      <views:PrinterPicker views:LoopField.Key="PrinterName" PrinterName="{Binding PrinterName, Mode=TwoWay}"
                                            IsVisible="{Binding !UseDefaultPrinter}"
                                            IsEnabled="{Binding $parent[testviews:GraphEditorView].((vm:TestViewModel)DataContext).CanEditGraph}" />
                     </StackPanel>
-                    <ComboBox x:Name="LabelDataSource" ItemsSource="{Binding DataSources}" SelectedIndex="{Binding SelectedDataSource}" HorizontalAlignment="Stretch" />
+                    <ComboBox views:LoopField.Key="DataSourceFlags" x:Name="LabelDataSource" ItemsSource="{Binding DataSources}" SelectedIndex="{Binding SelectedDataSource}" HorizontalAlignment="Stretch" />
                     <TextBlock IsVisible="{Binding UseLastTestLabel}" Text="Модель, SN, MAC и шаблон — из последнего полного теста. Если принтер не выбран, используется очередь из того теста." TextWrapping="Wrap" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <Grid ColumnDefinitions="132,*" IsVisible="{Binding IsManualSerialMode}"><TextBlock Grid.Column="0" Text="Серийный номер:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding ManualSerialNumber}" Watermark="только цифры" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="132,*" IsVisible="{Binding IsVariableSerialMode}"><TextBlock Grid.Column="0" Text="Переменная серийного номера:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding SerialVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <TextBlock IsVisible="{Binding IsNewLabelMode}" Text="Шаблон этикетки" FontSize="{StaticResource FontCaption}"/>
-                    <ComboBox x:Name="NodeLabelType" IsVisible="{Binding IsNewLabelMode}" ItemsSource="{Binding LabelTypeChoices}" SelectedItem="{Binding SelectedLabelType, Mode=TwoWay}" Loaded="OnLabelTypesLoaded" DropDownOpened="OnLabelTypesOpened" HorizontalAlignment="Stretch"/>
+                    <Grid views:LoopField.Key="ManualSerialNumber" ColumnDefinitions="132,*" IsVisible="{Binding IsManualSerialMode}"><TextBlock Grid.Column="0" Text="Серийный номер:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding ManualSerialNumber}" Watermark="только цифры" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="SerialVariableName" ColumnDefinitions="132,*" IsVisible="{Binding IsVariableSerialMode}"><TextBlock Grid.Column="0" Text="Переменная серийного номера:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding SerialVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <TextBlock views:LoopField.For="LabelTypeId" IsVisible="{Binding IsNewLabelMode}" Text="Шаблон этикетки" FontSize="{StaticResource FontCaption}"/>
+                    <ComboBox views:LoopField.Key="LabelTypeId" x:Name="NodeLabelType" IsVisible="{Binding IsNewLabelMode}" ItemsSource="{Binding LabelTypeChoices}" SelectedItem="{Binding SelectedLabelType, Mode=TwoWay}" Loaded="OnLabelTypesLoaded" DropDownOpened="OnLabelTypesOpened" HorizontalAlignment="Stretch"/>
                     <TextBlock Text="{Binding LabelTypeStatus}" TextWrapping="Wrap" FontSize="{StaticResource FontCaption}"/>
                     <Button x:Name="OpenSharedLabelTypes" IsVisible="{Binding IsNewLabelMode}" Content="Открыть шаблоны" Click="OnOpenSharedLabelTypes"/>
-                    <Expander Header="Совместимость со старым профилем" IsVisible="{Binding IsLegacyFormatVisible}">
+                    <Expander views:LoopField.Key="SelectedPrintFormat" Header="Совместимость со старым профилем" IsVisible="{Binding IsLegacyFormatVisible}">
                       <StackPanel Spacing="6">
                         <ComboBox ItemsSource="{Binding PrintFormats}" SelectedIndex="{Binding SelectedPrintFormat}" HorizontalAlignment="Stretch"/>
                         <Button Content="Перенести прежний макет в шаблоны" Click="OnCopyProfileLabelType"/>
                       </StackPanel>
                     </Expander>
-                    <Grid ColumnDefinitions="132,*" IsVisible="{Binding IsManualQtProMode}"><TextBlock Grid.Column="0" Text="MAC вручную:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding ManualMacAddress}" Watermark="C0:11:A6:20:01:AC" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="132,*" IsVisible="{Binding IsVariableQtProMode}"><TextBlock Grid.Column="0" Text="Переменная короткого номера:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding SerialShortVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="132,*" IsVisible="{Binding IsVariableQtProMode}"><TextBlock Grid.Column="0" Text="Переменная MAC:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding MacVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="132,*"><TextBlock Grid.Column="0" Text="Число копий:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding Copies}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <CheckBox  IsChecked="{Binding FailOnPrinterError}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Ошибка печати ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <Grid views:LoopField.Key="ManualMacAddress" ColumnDefinitions="132,*" IsVisible="{Binding IsManualQtProMode}"><TextBlock Grid.Column="0" Text="MAC вручную:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding ManualMacAddress}" Watermark="C0:11:A6:20:01:AC" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="SerialShortVariableName" ColumnDefinitions="132,*" IsVisible="{Binding IsVariableQtProMode}"><TextBlock Grid.Column="0" Text="Переменная короткого номера:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding SerialShortVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="MacVariableName" ColumnDefinitions="132,*" IsVisible="{Binding IsVariableQtProMode}"><TextBlock Grid.Column="0" Text="Переменная MAC:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding MacVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="Copies" ColumnDefinitions="132,*"><TextBlock Grid.Column="0" Text="Число копий:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding Copies}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <CheckBox views:LoopField.Key="FailOnPrinterError"  IsChecked="{Binding FailOnPrinterError}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Ошибка печати ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -1854,16 +1858,16 @@
                   <nodify:Node.InputConnectorTemplate><DataTemplate x:DataType="vm:ConnectorViewModel"><nodify:NodeInput Header="{Binding DisplayTitle}" IsConnected="{Binding IsConnected, Mode=TwoWay}" Anchor="{Binding Anchor, Mode=OneWayToSource}" /></DataTemplate></nodify:Node.InputConnectorTemplate>
                   <nodify:Node.OutputConnectorTemplate><DataTemplate x:DataType="vm:ConnectorViewModel"><nodify:NodeOutput Header="{Binding DisplayTitle}" IsConnected="{Binding IsConnected, Mode=TwoWay}" Anchor="{Binding Anchor, Mode=OneWayToSource}" /></DataTemplate></nodify:Node.OutputConnectorTemplate>
                   <StackPanel Margin="12" Spacing="8" Width="360">
-                    <Grid ColumnDefinitions="132,*"><TextBlock Grid.Column="0" Text="Адрес сервера:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding ServerBaseUrl}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="132,*"><TextBlock Grid.Column="0" Text="Переменная отчёта:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding ReportVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="132,*"><TextBlock Grid.Column="0" Text="Путь запроса:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding Endpoint}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="132,*"><TextBlock Grid.Column="0" Text="Таймаут, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding TimeoutMs}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="132,*"><TextBlock Grid.Column="0" Text="Число повторов:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding RetryCount}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <Grid ColumnDefinitions="132,*"><TextBlock Grid.Column="0" Text="Пауза повтора, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding RetryDelayMs}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <CheckBox  IsChecked="{Binding SaveLocalCopy}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Сохранять локальную копию" TextWrapping="Wrap" /></CheckBox>
-                    <Grid ColumnDefinitions="132,*"><TextBlock Grid.Column="0" Text="Папка локальных копий:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding LocalReportsDirectory}" FontSize="{StaticResource FontCaption}" /></Grid>
-                    <CheckBox  IsChecked="{Binding FailOnError}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Ошибка ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <Grid views:LoopField.Key="ServerBaseUrl" ColumnDefinitions="132,*"><TextBlock Grid.Column="0" Text="Адрес сервера:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding ServerBaseUrl}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="ReportVariableName" ColumnDefinitions="132,*"><TextBlock Grid.Column="0" Text="Переменная отчёта:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding ReportVariableName}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="Endpoint" ColumnDefinitions="132,*"><TextBlock Grid.Column="0" Text="Путь запроса:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding Endpoint}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="TimeoutMs" ColumnDefinitions="132,*"><TextBlock Grid.Column="0" Text="Таймаут, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding TimeoutMs}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="RetryCount" ColumnDefinitions="132,*"><TextBlock Grid.Column="0" Text="Число повторов:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding RetryCount}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <Grid views:LoopField.Key="RetryDelayMs" ColumnDefinitions="132,*"><TextBlock Grid.Column="0" Text="Пауза повтора, мс:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding RetryDelayMs}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <CheckBox views:LoopField.Key="SaveLocalCopy"  IsChecked="{Binding SaveLocalCopy}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Сохранять локальную копию" TextWrapping="Wrap" /></CheckBox>
+                    <Grid views:LoopField.Key="LocalReportsDirectory" ColumnDefinitions="132,*"><TextBlock Grid.Column="0" Text="Папка локальных копий:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" /><TextBox Grid.Column="1" Text="{Binding LocalReportsDirectory}" FontSize="{StaticResource FontCaption}" /></Grid>
+                    <CheckBox views:LoopField.Key="FailOnError"  IsChecked="{Binding FailOnError}" FontSize="{StaticResource FontCaption}" ><TextBlock Text="Ошибка ведёт по выходу «Нет»" TextWrapping="Wrap" /></CheckBox>
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
@@ -1896,7 +1900,7 @@
                   </nodify:Node.OutputConnectorTemplate>
 
                   <StackPanel Margin="12" Spacing="8" Width="280">
-                    <Grid ColumnDefinitions="108,*">
+                    <Grid views:LoopField.Key="Message" ColumnDefinitions="108,*">
                       <TextBlock Grid.Column="0" Text="Сообщение:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
                       <TextBox Grid.Column="1"
                                Text="{Binding Message}"
@@ -1905,9 +1909,9 @@
                                AcceptsReturn="True"
                                Height="60" />
                     </Grid>
-                    <TextBlock Text="Переменная ввода (пусто — подтверждение)" TextWrapping="Wrap" />
-                    <TextBox Text="{Binding InputVariable, Mode=TwoWay}" />
-                    <CheckBox x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <TextBlock views:LoopField.For="InputVariable" Text="Переменная ввода (пусто — подтверждение)" TextWrapping="Wrap" />
+                    <TextBox views:LoopField.Key="InputVariable" Text="{Binding InputVariable, Mode=TwoWay}" />
+                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>
               </DataTemplate>
