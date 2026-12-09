@@ -61,7 +61,7 @@ internal sealed class ProfileNodePresentation : IDisposable
                 var position = path + index;
                 if (node.IsInsideLoop && node.LoopFields.Length > 0)
                     foreach (var fields in loops)
-                        fields.Add(new LoopFieldGroup(node, position, node.LoopFields));
+                        fields.Add(new LoopFieldGroup(node, position, node.DisplayedLoopFields));
                 if (nodes.Add(node)) node.PropertyChanged += NodeChanged;
                 var isFailure = failure || errors.Contains(node) || node is SubtestNodeViewModel { RunOnFailure: true };
                 if (node is ForEachSlaveNodeViewModel) loops.Push(new());

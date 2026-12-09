@@ -59,7 +59,8 @@ namespace TestBuilder.Domain.Steps
 
             _logger.Info($"[ШАГ] Ожидание действия оператора: {resolvedMessage}");
 
-            var confirmed = await context.OperatorPrompt(resolvedMessage);
+            var confirmed = await context.OperatorPrompt(resolvedMessage, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
 
             _logger.Log(LogLevel.Info, $"[ШАГ] Оператор выбрал: {(confirmed ? "Продолжить" : "Отмена")}",
                 confirmed ? null : TestErrorCode.OperatorAction);

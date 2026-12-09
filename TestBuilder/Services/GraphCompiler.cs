@@ -58,6 +58,7 @@ namespace TestBuilder.Services
             {
                 if (node is SubtestNodeViewModel { IsEnabled: false }) continue;
                 ValidateNodeMigration(graph, node);
+                if (node is ForEachSlaveNodeViewModel loop) loop.ValidateDeviceSelection();
                 if (validateLocalNetwork && node is RunDataTestNodeViewModel dataTest)
                     RunDataTestStep.ValidateAdapterBindings(dataTest.ParsePorts());
                 if (node is ModbusWriteNodeViewModel write &&
@@ -326,6 +327,7 @@ namespace TestBuilder.Services
 
         private ITestStep CreateForEachSlaveStep(ForEachSlaveNodeViewModel node, IReadOnlyCollection<byte>? currentSlaves)
         {
+            node.ValidateDeviceSelection();
             var bodyGraph = CompileGraph(node.BodyGraph, null, false, ParallelResourceValidator.GetLoopSlaves(node, currentSlaves));
 
             return new ForEachSlaveStep(
@@ -334,7 +336,7 @@ namespace TestBuilder.Services
                 node.Step,
                 node.StopOnError,
                 bodyGraph,
-                _logger, node.RepeatOnSameSlave, node.RepeatCount, node.IndexVariable, node.UntilSuccess, node.RepeatDelayMs);
+                _logger, node.RepeatOnSameSlave, node.RepeatCount, node.IndexVariable, node.UntilSuccess, node.RepeatDelayMs, node.DeviceIds, node.RetryTimeoutSeconds);
         }
 
         private static StepResult ResolveTransition(NodeViewModel node, ConnectorViewModel connector)

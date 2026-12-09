@@ -1059,7 +1059,7 @@ public class ProductionStepTests
             var graph = new GraphCompiler(modbus, service, NullLogger.Instance).Compile(recovery.BodyGraph);
             var prompted = false;
             var context = new TestContext(new RegisterState()) { HasCriticalError = true,
-                OperatorPrompt = _ => { prompted = true; return Task.FromResult(false); } };
+                OperatorPrompt = (_, _) => { prompted = true; return Task.FromResult(false); } };
             context.SetVariable("Dut.dev_type", model);
             context.SetVariable("Dut.cpu_id", cpu);
             if (existingSerial > 0) context.SetVariable("SerialNumber", existingSerial);

@@ -58,6 +58,9 @@ namespace TestBuilder.Services
                 ? JsonSerializer.Serialize(raw, JsonOptions)
                 : JsonSerializer.Serialize(source, JsonOptions);
 
+        private const string TimedRepeatType = "For Slaves (timed v1)";
+        private const string PerDeviceRepeatType = "For Slaves (per device v1)";
+        private const string SelectedSlavesType = "For Slaves (selection v1)";
         private const string FirstRunPrefix = "First Run (v1): ";
         private const string ProfileOpenPrefix = "Profile Open (v2): ";
         private const string BranchRecoveryPrefix = "Branch Recovery (v1): ";
@@ -137,6 +140,9 @@ namespace TestBuilder.Services
             SendTestReportNodeViewModel n => RtlTestReport.IsEndpoint(n.Endpoint) ? RtlReportType : "Send Test Report",
             SubtestNodeViewModel { FailureOrder: not null } => "Subtest (cleanup order v1)",
             SubtestNodeViewModel => "Subtest",
+            ForEachSlaveNodeViewModel { ShowRepeatOptions: true, UntilSuccess: true, RetryTimeoutSeconds: not null } => TimedRepeatType,
+            ForEachSlaveNodeViewModel { RepeatPerDevice: true } => PerDeviceRepeatType,
+            ForEachSlaveNodeViewModel { SelectedSlaveIds: not null } => SelectedSlavesType,
             ForEachSlaveNodeViewModel f => f.RepeatOnSameSlave ? "For Slaves (repeat v1)" : "For Slaves",
             _ => node.Title
         };
@@ -151,11 +157,13 @@ namespace TestBuilder.Services
             dto.Board = vm.RootGraph.Board;
             dto.Board?.Validate();
             dto.ProductKind = vm.RootGraph.ProductKind;
+            // Only upgrade starts emitted by this runtime. Unknown Start versions must survive migration drafts.
+            var starts = dto.Nodes.Where(n => n.Type is "Start" or "Start (parallel v1)").ToArray();
             // Older runtimes must reject profiles whose equipment/layout they would ignore.
             if (dto.Hardware != null || dto.Board != null || dto.ProductKind == "Board" || RequiresBoardRuntime(vm.RootGraph))
-                foreach (var n in dto.Nodes.Where(n => n.Type.StartsWith("Start", StringComparison.Ordinal))) n.Type = "Start (board v1)";
+                foreach (var n in starts) n.Type = "Start (board v1)";
             if (dto.Hardware is { PortName: not null } || dto.Hardware?.ConsoleDevices.Count > 0)
-                foreach (var n in dto.Nodes.Where(n => n.Type.StartsWith("Start", StringComparison.Ordinal))) n.Type = "Start (connections v1)";
+                foreach (var n in starts) n.Type = "Start (connections v1)";
             if (vm.RootGraph.QuickActions.Count > 0)
             {
                 ValidateActions(vm.RootGraph);
@@ -164,32 +172,32 @@ namespace TestBuilder.Services
                     Id = a.Id, Name = a.Name, Color = a.Color, Display = a.Display.ToString(),
                     Labels = a.Labels?.Copy(), StateBinding = a.StateBinding?.Copy(), Graph = ExportActionGraph(a.Graph), OffGraph = ExportActionGraph(a.OffGraph)
                 }).ToList();
-                foreach (var n in dto.Nodes.Where(n => n.Type.StartsWith("Start", StringComparison.Ordinal))) n.Type = "Start (actions v1)";
+                foreach (var n in starts) n.Type = "Start (actions v1)";
             }
             ValidateRegisterIndicators(vm.RootGraph);
             if (vm.RootGraph.RegisterIndicators.Count > 0)
             {
                 dto.RegisterIndicators = vm.RootGraph.RegisterIndicators.Select(i => i.Copy()).ToList();
-                foreach (var n in dto.Nodes.Where(n => n.Type.StartsWith("Start", StringComparison.Ordinal))) n.Type = "Start (indicators v1)";
+                foreach (var n in starts) n.Type = "Start (indicators v1)";
             }
             vm.RootGraph.PingMonitor?.Validate();
             dto.PingMonitor = vm.RootGraph.PingMonitor?.Copy();
             if (dto.PingMonitor != null)
-                foreach (var n in dto.Nodes.Where(n => n.Type.StartsWith("Start", StringComparison.Ordinal))) n.Type = "Start (ping v1)";
+                foreach (var n in starts) n.Type = "Start (ping v1)";
             if (vm.RootGraph.QuickActions.Any(a => a.StateBinding != null))
-                foreach (var n in dto.Nodes.Where(n => n.Type.StartsWith("Start", StringComparison.Ordinal))) n.Type = "Start (action state v1)";
+                foreach (var n in starts) n.Type = "Start (action state v1)";
             if (vm.RootGraph.QuickActions.Any(a => a.Labels != null))
-                foreach (var n in dto.Nodes.Where(n => n.Type.StartsWith("Start", StringComparison.Ordinal))) n.Type = "Start (action labels v1)";
+                foreach (var n in starts) n.Type = "Start (action labels v1)";
             dto.ReportTemplate = ValidateReportTemplate(vm.RootGraph.ReportTemplate);
             if (dto.ReportTemplate != null)
-                foreach (var n in dto.Nodes.Where(n => n.Type.StartsWith("Start", StringComparison.Ordinal))) n.Type = ReportStartType;
+                foreach (var n in starts) n.Type = ReportStartType;
             dto.DeviceModel = vm.RootGraph.DeviceModel;
             dto.DeviceModelId = vm.RootGraph.DeviceModelId;
             dto.CatalogModel = vm.SelectedEquipmentModel;
             dto.UseCatalogSerials = vm.RootGraph.UseCatalogSerials;
             dto.LabelVariant = vm.RootGraph.LabelVariant;
             if (dto.UseCatalogSerials)
-                foreach (var n in dto.Nodes.Where(n => n.Type.StartsWith("Start", StringComparison.Ordinal))) n.Type = CatalogSerialsStartType;
+                foreach (var n in starts) n.Type = CatalogSerialsStartType;
             dto.ConfigurationName = configurationName ?? vm.RootGraph.ConfigurationName;
             dto.ProfilePurpose = vm.RootGraph.ProfilePurpose;
             return JsonSerializer.Serialize(dto, JsonOptions);
@@ -526,14 +534,23 @@ namespace TestBuilder.Services
                         break;
 
                     case ForEachSlaveNodeViewModel f:
-                        n.FromSlaveId = f.FromSlaveId;
-                        n.ToSlaveId = f.ToSlaveId;
-                        n.Step = f.Step;
+                        if (f.SelectedSlaveIds != null || f.RepeatPerDevice)
+                            n.SelectedSlaveIds = f.DeviceIds.ToList();
+                        else
+                        {
+                            n.FromSlaveId = f.FromSlaveId;
+                            n.ToSlaveId = f.ToSlaveId;
+                            n.Step = f.Step;
+                        }
                         n.StopOnError = f.StopOnError;
+                        n.SingleDevice = f.DeviceTarget.Single;
                         n.RepeatOnSameSlave = f.RepeatOnSameSlave;
-                        n.RepeatCount = f.RepeatCount;
+                        n.RepeatCount = !f.RepeatOnSameSlave && f.RepeatCount == 1
+                            ? f.InactiveRepeatCount ?? 1 : f.RepeatCount;
                         n.IndexVariable = f.IndexVariable;
                         n.UntilSuccess = f.UntilSuccess;
+                        if (f.UntilSuccess || f.RetryTimeoutSeconds != ForEachSlaveNodeViewModel.DefaultRetryTimeoutSeconds)
+                            n.RetryTimeoutSeconds = f.RetryTimeoutSeconds;
                         n.RepeatDelayMs = f.RepeatDelayMs;
                         n.Body = SerializeGraph(f.BodyGraph, f.BodyGraph.Title);
                         break;
@@ -1210,7 +1227,7 @@ namespace TestBuilder.Services
                     "Check LED Color" => CheckLedColorNodeViewModel.FromOptions(n.CheckLedColor ?? new CheckLedColorOptions()),
                     "Subtest" or "SUBTEST" or "Подтест" or "Subtest (cleanup order v1)" => CreateSubtestNode(n, location),
 
-                    "For Slaves" or "For Slaves (repeat v1)" or "Цикл For" => CreateForEachSlaveNode(n, location),
+                    "For Slaves" or "For Slaves (repeat v1)" or SelectedSlavesType or PerDeviceRepeatType or TimedRepeatType or "Цикл For" => CreateForEachSlaveNode(n, location, type),
 
                     "Wait Until" or "Ожидание значения" => CreateWaitUntilNode(n, location),
 
@@ -1364,18 +1381,26 @@ namespace TestBuilder.Services
             return node;
         }
 
-        private static ForEachSlaveNodeViewModel CreateForEachSlaveNode(NodeDto n, Point location)
+        private static ForEachSlaveNodeViewModel CreateForEachSlaveNode(NodeDto n, Point location, string type)
         {
+            var keepAddress = n.RepeatOnSameSlave ?? type == "For Slaves (repeat v1)";
+            var useCount = keepAddress || type is PerDeviceRepeatType or TimedRepeatType;
+            var requiresSelection = type is SelectedSlavesType or PerDeviceRepeatType || (type == TimedRepeatType && !keepAddress);
+            if (type == TimedRepeatType && (n.RetryTimeoutSeconds is null || n.UntilSuccess != true || n.RepeatCount is null or < 2))
+                throw new InvalidOperationException("В цикле с ограничением времени не заданы таймаут или повторные попытки.");
             var node = new ForEachSlaveNodeViewModel
             {
                 Location = location,
                 FromSlaveId = n.FromSlaveId ?? 1,
                 ToSlaveId = n.ToSlaveId ?? 20,
                 Step = n.Step ?? 1,
-                RepeatOnSameSlave = n.RepeatOnSameSlave ?? n.Type == "For Slaves (repeat v1)",
-                RepeatCount = n.RepeatCount ?? 1,
+                DeviceTarget = new LoopTarget(n.SelectedSlaveIds?.Distinct().Order().ToArray() ??
+                    (requiresSelection ? Array.Empty<byte>() : null), keepAddress, n.SingleDevice),
+                RepeatCount = useCount ? n.RepeatCount ?? 1 : 1,
+                InactiveRepeatCount = useCount ? null : n.RepeatCount,
                 IndexVariable = n.IndexVariable ?? "iteration",
                 UntilSuccess = n.UntilSuccess ?? false,
+                RetryTimeoutSeconds = n.RetryTimeoutSeconds ?? (n.UntilSuccess == true ? null : ForEachSlaveNodeViewModel.DefaultRetryTimeoutSeconds),
                 RepeatDelayMs = n.RepeatDelayMs ?? 0,
                 StopOnError = n.StopOnError ?? true
             };

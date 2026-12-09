@@ -776,7 +776,7 @@ ID, отсутствующие ноды связей и неверные нап�
 | `Print Label` | `PrintLabelNodeViewModel` |
 | `Send Test Report` | `SendTestReportNodeViewModel` |
 | `Subtest` | `SubtestNodeViewModel` |
-| `For Slaves` | `ForEachSlaveNodeViewModel` |
+| `For Slaves`, `For Slaves (selection v1)`, `For Slaves (per device v1)`, `For Slaves (timed v1)`, `For Slaves (repeat v1)` | `ForEachSlaveNodeViewModel` |
 | `Serial Console` | `SerialConsoleNodeViewModel` |
 | `Run Program` | `RunProgramNodeViewModel` |
 | `Parse Response` | `ParseResponseNodeViewModel` |
@@ -804,7 +804,7 @@ Deserializer также принимает часть русских и legacy-�
 | DataTest | `DisabledPortsText`, `mode`, `expectedPackets`, `packetSizeBytes`, `udpPort`, `maxPortTestTimeMs`, `targetBandwidthMbps`, `allowGigabit`, `durationMs`, `warmupMs`, `interPairDelayMs`, `allowedLossPercent`, `allowedTxDeficitPercent`, `bidirectional`, `portsText`, `ports` |
 | Print Label | `labelTemplate`, `printerName`, `serialVariableName`, `serialShortVariableName`, `macVariableName`, `useManualSerialNumber`, `manualSerialNumber`, `manualMacAddress`, `copies`, `useQtProZplFormat`, `labelModel`, `failOnPrinterError` |
 | Report | `reportVariableName`, `testType`, `endpoint`, `retryCount`, `retryDelayMs`, `saveLocalCopy`, `localReportsDirectory`, `includeAllVariables` |
-| For Slaves | `fromSlaveId`, `toSlaveId`, `step`, `stopOnError`, `body`, `repeatOnSameSlave`, `repeatCount`, `indexVariable`, `untilSuccess`, `repeatDelayMs` |
+| For Slaves | `selectedSlaveIds` либо `fromSlaveId`, `toSlaveId`, `step`, `stopOnError`, `body`, `repeatOnSameSlave`, `repeatCount`, `indexVariable`, `untilSuccess`, `repeatDelayMs` |
 | Общие | `customName`, `operatorName`, `runOnlyOnFirstRun`, `boardElements` |
 | Платы | `serialConsole`, `runProgram`, `parseResponse`, `checkLedColor` |
 | Wait Variable | `pollAction`, `baseUrl`, `endpoint`, `responseType`, `requestTimeoutMs`, `timeoutMs`, `intervalMs`, `failOnTimeout`, `reportName` |
@@ -938,6 +938,47 @@ DUT может быть строкой вроде `20c`.
 в автоматический граф; `testType` — `production (прошивка 0.2.13, без DFU)`.
 Адреса стенда и требуемое оборудование описаны в
 [`PSW_2G6F_plus_migration.md`](../PSW_2G6F_plus_migration.md).
+
+### Сохранение неизвестной версии старта — 2026-12-08
+
+При сохранении профиля с оборудованием, отчётом и другими расширениями
+версия старта меняется только для поддерживаемых нод. Неизвестный тип
+вроде `Start (parallel v2)` сохраняется со связями. После повторного открытия
+по-прежнему требуется обновление ноды перед запуском.
+
+### Устройства цикла — 2026-12-08
+
+Необязательное поле `singleDevice` фиксирует режим выбора. Значение `false`
+оставляет тумблеры даже при одном включённом ID. Если поля нет, для одного
+ID, пустой выборки или `repeatOnSameSlave=true` показан одиночный выбор.
+Набор адресов и прежняя запись диапазона при открытии не меняются.
+Второй вариант выбора хранится только во время редактирования ноды.
+В JSON и шаблон попадают адреса активного режима. При неизменных ID
+сам переключатель не сбрасывает подготовку первого запуска.
+
+`For Slaves (selection v1)` хранит `selectedSlaveIds` как массив чисел,
+например `[3, 7]`. При сохранении ID упорядочены, дубликаты исключены.
+Новый тип защищает от выполнения диапазона по умолчанию в прежних версиях.
+Пустой массив можно сохранить в черновике. Для перебора нужен хотя бы один ID.
+Для повторов на каждом ID используется `For Slaves (per device v1)` с
+`selectedSlaveIds` и `repeatCount` больше единицы. В старых циклах с
+`repeatOnSameSlave=false` сохранённое скрытое число повторов остаётся
+неактивным. В режиме «Выполнять без выбора ID» (`repeatOnSameSlave=true`)
+по-прежнему действует прежнее число повторов без смены адреса.
+`repeatDelayMs` хранит миллисекунды. В редакторе пауза задаётся в секундах.
+В режиме до успеха с таймаутом используется `For Slaves (timed v1)` с
+`retryTimeoutSeconds` (1–86400), `untilSuccess=true` и `repeatCount` от 2.
+Для режима без выбора ID сохраняется `repeatOnSameSlave=true`. Старые
+циклы с включённым `untilSuccess` без этого поля остаются без таймаута.
+Для новых настроек по умолчанию 60 с. При отключении повторов до успеха
+заданный нестандартный таймаут сохраняется и не влияет на выполнение.
+Названия, состояние подключения и строки редактора в JSON не записываются.
+
+У прежних циклов без списка действует `fromSlaveId`, `toSlaveId`, `step`.
+Открытие и подключение не меняют формат. После правки выбора сохраняется
+явный список. Отмена первой правки восстанавливает диапазон. Старые отметки
+`FromSlaveId`, `ToSlaveId`, `Step` и `RepeatOnSameSlave` в `loopFields` выводят общий редактор
+`SelectedSlaveIds` на родительском цикле. Список переносится в копии и шаблоны.
 
 ### Хранение вложенных графов
 

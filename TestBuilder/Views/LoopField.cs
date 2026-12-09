@@ -1,9 +1,7 @@
 using System;
 using System.Linq;
 using Avalonia;
-using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
@@ -34,19 +32,14 @@ public sealed class LoopField : AvaloniaObject
         if (node is LabelNodeViewModel && node.IsInsideLoop && card.Content is Grid note)
         {
             card.Content = null;
-            card.Content = WithToggle(note, "Text", "Текст заметки");
+            card.Content = new StackPanel
+            {
+                Children = { new LoopFieldPicker() { Margin = new Thickness(12, 12, 12, 0) }, note }
+            };
             return;
         }
         if (card.Content is not StackPanel body) return;
-        if (node.IsInsideLoop)
-        {
-            Prepare(body, null);
-            body.Children.Insert(0, new TextBlock
-            {
-                Text = "Показать на цикле ↓", HorizontalAlignment = HorizontalAlignment.Right,
-                FontSize = 12, FontWeight = FontWeight.SemiBold
-            });
-        }
+        if (node.IsInsideLoop) body.Children.Insert(0, new LoopFieldPicker());
         if (node is not ForEachSlaveNodeViewModel) return;
 
         // Build the original editor once per selected node, without its Nodify
@@ -63,7 +56,7 @@ public sealed class LoopField : AvaloniaObject
         section.Bind(Visual.IsVisibleProperty, new Binding(nameof(ForEachSlaveNodeViewModel.HasLoopGroups)));
         body.Bind(Layoutable.WidthProperty, new Binding(nameof(ForEachSlaveNodeViewModel.HasLoopGroups))
         {
-            Converter = new FuncValueConverter<bool, double>(has => has ? 350 : 220)
+            Converter = new FuncValueConverter<bool, double>(has => has ? 350 : 300)
         });
         body.Children.Insert(body.Children.Count - 1, section);
     }
@@ -95,6 +88,8 @@ public sealed class LoopField : AvaloniaObject
             body.Margin = default;
             body.Width = double.NaN;
             Prepare(body, group.Fields);
+            if (node is CheckRegisterRangeNodeViewModel or CheckVariableRangeNodeViewModel)
+                PairRangeFields(body);
             if (body.Children.Count > 0) fields.Children.Add(body);
         }
         var border = new Border
@@ -107,38 +102,44 @@ public sealed class LoopField : AvaloniaObject
         return border;
     }
 
-    // Null selection decorates the body. A selection keeps only requested rows
-    // and the conditional containers on their path to the source editor.
-    private static void Prepare(StackPanel panel, string[]? selected)
+    // Reuse the two bound editors. A single pinned limit keeps its full row.
+    private static void PairRangeFields(StackPanel body)
+    {
+        var min = body.Children.OfType<Grid>().FirstOrDefault(row => GetKey(row) == "Min");
+        var max = body.Children.OfType<Grid>().FirstOrDefault(row => GetKey(row) == "Max");
+        if (min == null || max == null) return;
+
+        var index = body.Children.IndexOf(min);
+        var pair = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*") };
+        foreach (var row in new[] { min, max })
+        {
+            body.Children.Remove(row);
+            row.ColumnDefinitions[0].Width = GridLength.Auto;
+            foreach (var input in row.Children.OfType<TextBox>())
+            {
+                input.Padding = new Thickness(5, 0);
+                input.TextAlignment = TextAlignment.Center;
+                input.VerticalContentAlignment = VerticalAlignment.Center;
+            }
+            pair.Children.Add(row);
+        }
+        Grid.SetColumn(max, 2);
+        body.Children.Insert(index, pair);
+    }
+
+    // Keep only requested rows and their conditional containers on the outer card.
+    private static void Prepare(StackPanel panel, string[] selected)
     {
         foreach (var row in panel.Children.ToArray())
         {
             if (GetKey(row) is { } key)
             {
-                if (selected != null)
+                if (!selected.Contains(key)) { panel.Children.Remove(row); continue; }
+                if (StandaloneCaption(key) is { } caption && row is not (Grid or CheckBox))
                 {
-                    if (!selected.Contains(key)) { panel.Children.Remove(row); continue; }
-                    if (StandaloneCaption(key) is { } caption && row is not (Grid or CheckBox))
-                    {
-                        var label = new TextBlock { Text = caption, TextWrapping = TextWrapping.Wrap };
-                        label.Bind(Visual.IsVisibleProperty, new Binding(nameof(Visual.IsVisible)) { Source = row });
-                        panel.Children.Insert(panel.Children.IndexOf(row), label);
-                    }
-                }
-                else
-                {
-                    var index = panel.Children.IndexOf(row);
-                    var previous = index > 0 ? panel.Children[index - 1] as TextBlock : null;
-                    var caption = row switch
-                    {
-                        Grid grid => grid.Children.OfType<TextBlock>().FirstOrDefault()?.Text,
-                        ContentControl { Content: TextBlock text } => text.Text,
-                        ContentControl { Content: string text } => text,
-                        _ => null
-                    };
-                    caption ??= StandaloneCaption(key) ?? (previous != null && GetFor(previous) == key ? previous.Text : null);
-                    panel.Children.RemoveAt(index);
-                    panel.Children.Insert(index, WithToggle(row, key, caption ?? "Параметр"));
+                    var label = new TextBlock { Text = caption, TextWrapping = TextWrapping.Wrap };
+                    label.Bind(Visual.IsVisibleProperty, new Binding(nameof(Visual.IsVisible)) { Source = row });
+                    panel.Children.Insert(panel.Children.IndexOf(row), label);
                 }
             }
             else if (row is Grid grid && grid.Children.Any(child => GetKey(child) != null))
@@ -150,9 +151,6 @@ public sealed class LoopField : AvaloniaObject
                     grid.Children.Remove(field);
                     Grid.SetColumn(field, 0);
                     field.Margin = default;
-                    var fieldKey = GetKey(field)!;
-                    if (selected == null && StandaloneCaption(fieldKey) is { } label)
-                        split.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap });
                     split.Children.Add(field);
                 }
                 Prepare(split, selected);
@@ -160,19 +158,28 @@ public sealed class LoopField : AvaloniaObject
                 panel.Children.RemoveAt(index);
                 if (split.Children.Count > 0) panel.Children.Insert(index, split);
             }
+            else if (row is Expander { Content: StackPanel settings } expander)
+            {
+                // Pinned advanced settings are directly editable on the parent loop.
+                var index = panel.Children.IndexOf(row);
+                expander.Content = null;
+                panel.Children.RemoveAt(index);
+                Prepare(settings, selected);
+                if (settings.Children.Count > 0) panel.Children.Insert(index, settings);
+            }
             else if (row is StackPanel nested)
             {
                 Prepare(nested, selected);
                 if (nested.Children.Count == 0) panel.Children.Remove(nested);
             }
-            else if (selected != null && (GetFor(row) is not { } owner || !owner.Split(' ').Any(selected.Contains)))
+            else if (GetFor(row) is not { } owner || !owner.Split(' ').Any(selected.Contains))
                 panel.Children.Remove(row);
         }
     }
 
-    private static string? StandaloneCaption(string key) => key switch
+    internal static string? StandaloneCaption(string key) => key switch
     {
-        "RepeatCount" => "Число повторов", "IndexVariable" => "Имя счётчика",
+        "RepeatCount" => "Сколько раз выполнить", "IndexVariable" => "Имя счётчика",
         "DeviceType" => "Тип изделия", "ExpectedSerialPrefix" => "Префикс серийного номера",
         "SerialVariableName" => "Переменная серийного номера", "RetryCount" => "Число повторов",
         "RetryDelayMs" => "Пауза повтора, мс", "Mode" => "Режим обмена",
@@ -181,58 +188,10 @@ public sealed class LoopField : AvaloniaObject
         "RunOnlyOnFirstRun" => "При первом запуске", _ => null
     };
 
-    private static Grid WithToggle(Control row, string key, string caption)
-    {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        var toggle = Toggle(key, caption);
-        Grid.SetColumn(toggle, 1);
-        grid.Children.Add(row);
-        grid.Children.Add(toggle);
-        grid.Bind(Visual.IsVisibleProperty, new Binding(nameof(Visual.IsVisible)) { Source = row });
-        return grid;
-    }
-
     internal static readonly (string Key, string Label)[] Options =
     {
         (nameof(NodeViewModel.CustomName), "Название в редакторе"),
         (nameof(NodeViewModel.OperatorName), "Название в пульте"),
         (nameof(NodeViewModel.BoardElements), "Элементы платы через запятую")
     };
-
-    internal static CheckBox Toggle(string key, string caption)
-    {
-        var toggle = new CheckBox
-        {
-            Classes = { "loopFieldToggle" }, Tag = key, MinWidth = 0, Padding = default,
-            Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center
-        };
-        var hint = "Показать на цикле · " + caption.TrimEnd(':');
-        AutomationProperties.SetName(toggle, hint);
-        ToolTip.SetTip(toggle, hint);
-        toggle.Bind(ToggleButton.IsCheckedProperty, new Binding(nameof(NodeViewModel.LoopFields), BindingMode.OneWay)
-        {
-            Converter = new FuncValueConverter<string[], bool>(keys => keys?.Contains(key) == true)
-        });
-        toggle.Click += (_, _) =>
-        {
-            if (toggle.DataContext is NodeViewModel node) node.SetLoopField(key, toggle.IsChecked == true);
-        };
-        return toggle;
-    }
-}
-
-public sealed class LoopOptionPicker : StackPanel
-{
-    public LoopOptionPicker()
-    {
-        Children.Add(new TextBlock { Text = "Показать на цикле", FontWeight = FontWeight.SemiBold });
-        foreach (var (key, caption) in LoopField.Options)
-        {
-            var toggle = LoopField.Toggle(key, caption);
-            toggle.Content = caption;
-            if (key == nameof(NodeViewModel.OperatorName))
-                toggle.Bind(IsVisibleProperty, new Binding(nameof(NodeViewModel.CanSetOperatorName)));
-            Children.Add(toggle);
-        }
-    }
 }

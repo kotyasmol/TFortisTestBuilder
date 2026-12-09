@@ -14,7 +14,7 @@ public class OperatorActionStepTests
         context.SetVariable("SerialNumber", 3200428);
         context.SetVariable("Dut.default_mac", "C0:11:A6:20:01:AC");
         string? shownMessage = null;
-        context.OperatorPrompt = message =>
+        context.OperatorPrompt = (message, _) =>
         {
             shownMessage = message;
             return Task.FromResult(true);
@@ -36,7 +36,7 @@ public class OperatorActionStepTests
     {
         var context = new TestContext(new RegisterState());
         string? shownMessage = null;
-        context.OperatorPrompt = message =>
+        context.OperatorPrompt = (message, _) =>
         {
             shownMessage = message;
             return Task.FromResult(false);

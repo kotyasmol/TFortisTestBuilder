@@ -98,10 +98,7 @@ internal static class ReportSourceCatalog
 
                 if (node is ForEachSlaveNodeViewModel { RepeatOnSameSlave: false } loop)
                 {
-                    var ids = Enumerable.Range(loop.FromSlaveId, Math.Max(0, loop.ToSlaveId - loop.FromSlaveId + 1))
-                        .Where(id => loop.Step != 0 && (id - loop.FromSlaveId) % loop.Step == 0)
-                        .Select(id => (byte)id).ToArray();
-                    Visit(loop.BodyGraph, ids);
+                    Visit(loop.BodyGraph, loop.DeviceIds);
                 }
                 else if (node is ICompositeNodeViewModel composite)
                     Visit(composite.BodyGraph, slaves);

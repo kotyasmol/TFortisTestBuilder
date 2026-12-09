@@ -102,7 +102,7 @@ public class RtlFullProfileSimulationTests
                     CancellationToken = cts.Token, IsConnected = true, ProfileName = vm.CurrentProfileName,
                     ProductionModel = vm.ReadCatalogModelForEditing(), DeviceModel = vm.RootGraph.DeviceModel,
                     LabelVariant = vm.RootGraph.LabelVariant,
-                    OperatorPrompt = message => { rig.Record("operator-confirmed", message); return Task.FromResult(true); },
+                    OperatorPrompt = (message, _) => { rig.Record("operator-confirmed", message); return Task.FromResult(true); },
                     OperatorInput = (message, _) => { rig.Record("operator-input", message); return Task.FromResult<string?>(RtlSimulatedRig.CpuId); },
                     ExecutionObserver = new TraceObserver(vm, rig)
                 };

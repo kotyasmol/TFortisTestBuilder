@@ -23,7 +23,7 @@ public class BoardAlgorithmExecutionTests
         using var cts=new CancellationTokenSource(TimeSpan.FromSeconds(10));
         using var uiBus=new ModbusService();using var vm=new TestViewModel(uiBus,new SlaveManager(uiBus));
         LoadFast(vm,filename);
-        var ctx=new TestContext(new RegisterState()){RequireFreshMonitoring=true,ModbusRegisters=new(vm.RootGraph.Hardware!.Devices.Select(d=>new TestBuilder.Domain.Modbus.Models.ConfiguredSlaveModel(d,uiBus))),OperatorPrompt=_=>Task.FromResult(true),OperatorInput=(_,_)=>Task.FromResult<string?>("413148580e5939514c53698b")};
+        var ctx=new TestContext(new RegisterState()){RequireFreshMonitoring=true,ModbusRegisters=new(vm.RootGraph.Hardware!.Devices.Select(d=>new TestBuilder.Domain.Modbus.Models.ConfiguredSlaveModel(d,uiBus))),OperatorPrompt=(_,_)=>Task.FromResult(true),OperatorInput=(_,_)=>Task.FromResult<string?>("413148580e5939514c53698b")};
         var rig=new FakeRig(ctx);using var compiler=new GraphCompiler(rig,rig,NullLogger.Instance,rig);
         var polling=rig.PollAsync(cts.Token);
         try
@@ -47,7 +47,7 @@ public class BoardAlgorithmExecutionTests
     {
         using var cts=new CancellationTokenSource(TimeSpan.FromSeconds(10));using var pollingCts=new CancellationTokenSource();
         using var uiBus=new ModbusService();using var vm=new TestViewModel(uiBus,new SlaveManager(uiBus));LoadFast(vm,filename);
-        var ctx=new TestContext(new RegisterState()){RequireFreshMonitoring=true,ModbusRegisters=new(vm.RootGraph.Hardware!.Devices.Select(d=>new TestBuilder.Domain.Modbus.Models.ConfiguredSlaveModel(d,uiBus))),OperatorPrompt=_=>Task.FromResult(true),OperatorInput=(_,_)=>Task.FromResult<string?>("413148580e5939514c53698b")};
+        var ctx=new TestContext(new RegisterState()){RequireFreshMonitoring=true,ModbusRegisters=new(vm.RootGraph.Hardware!.Devices.Select(d=>new TestBuilder.Domain.Modbus.Models.ConfiguredSlaveModel(d,uiBus))),OperatorPrompt=(_,_)=>Task.FromResult(true),OperatorInput=(_,_)=>Task.FromResult<string?>("413148580e5939514c53698b")};
         var rig=new FakeRig(ctx);if(filename.Contains("SW")){rig.Values[2324]=cancel?2:3;rig.CancelAddress=2301;}else rig.Values[2405]=0;if(cancel)rig.CancelOnReset=cts;
         using var compiler=new GraphCompiler(rig,rig,NullLogger.Instance,rig);var polling=rig.PollAsync(pollingCts.Token);
         try

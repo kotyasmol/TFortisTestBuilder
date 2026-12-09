@@ -40,7 +40,7 @@ public class ProfilePreparationPresentationTests
         var dashboard = new StationDashboardViewModel();
         var context = new TestContext(new RegisterState())
         {
-            OperatorPrompt = message => dashboard.RequestActionAsync(message, CancellationToken.None)
+            OperatorPrompt = (message, token) => dashboard.RequestActionAsync(message, token)
         };
         dashboard.BeginRun(Chain(action), preparing: true);
         dashboard.NodeStarted(action, context);

@@ -58,7 +58,7 @@ namespace TestBuilder.Domain.Execution
 
         public IExecutionObserver? ExecutionObserver { get; set; }
 
-        public Func<string, Task<bool>>? OperatorPrompt { get; set; }
+        public Func<string, CancellationToken, Task<bool>>? OperatorPrompt { get; set; }
         public Func<string, CancellationToken, Task<string?>>? OperatorInput { get; set; }
 
         public Func<CancellationToken, Task>? WaitIfPausedAsync { get; set; }

@@ -1,0 +1,118 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:node="using:TestBuilder.ViewModels.NodifyVM"
+             x:Class="TestBuilder.Views.LoopFieldPicker"
+             x:DataType="node:NodeViewModel">
+  <UserControl.Styles>
+    <Style Selector="Button.loopTrigger">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+    <Style Selector="Button.loopTrigger Border.count">
+      <Setter Property="Background" Value="{DynamicResource SurfaceMutedBrush}" />
+    </Style>
+    <Style Selector="Button.loopTrigger.active">
+      <Setter Property="Background" Value="{DynamicResource PrimarySoftBrush}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+    </Style>
+    <Style Selector="Button.loopTrigger.active Border.count">
+      <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
+    </Style>
+    <Style Selector="Button.loopTrigger.active Border.count TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource OnPrimaryBrush}" />
+    </Style>
+  </UserControl.Styles>
+  <Button x:Name="Trigger" Classes="loopTrigger" Classes.active="{Binding !!DisplayedLoopFields.Length}"
+          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="10,5" MinHeight="32"
+          AutomationProperties.Name="Поля на цикле" ToolTip.Tip="Выбрать поля для редактирования на карточке цикла">
+    <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+      <Canvas Width="16" Height="16" VerticalAlignment="Center" IsHitTestVisible="False">
+        <Path Data="M1 4.5 H3 M7 4.5 H15 M1 11.5 H9 M13 11.5 H15"
+              Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.5" StrokeLineCap="Round" />
+        <Ellipse Canvas.Left="3" Canvas.Top="2.5" Width="4" Height="4" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.5" />
+        <Ellipse Canvas.Left="9" Canvas.Top="9.5" Width="4" Height="4" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.5" />
+      </Canvas>
+      <TextBlock Grid.Column="1" Text="Поля на цикле" Margin="8,0,6,0" VerticalAlignment="Center"
+                 FontSize="13" FontWeight="SemiBold" Foreground="{Binding $parent[Button].Foreground}" />
+      <Border Grid.Column="2" Classes="count" MinWidth="22" Height="20" Padding="5,0" CornerRadius="10">
+        <TextBlock x:Name="Count" Text="{Binding DisplayedLoopFields.Length}" HorizontalAlignment="Center"
+                   VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" />
+      </Border>
+      <PathIcon Grid.Column="3" Width="10" Height="6" Margin="9,0,0,0" VerticalAlignment="Center"
+                Data="M0 1.5 L1.5 0 L6 4.5 L10.5 0 L12 1.5 L6 7.5 Z" />
+    </Grid>
+    <Button.Flyout>
+      <Flyout Placement="BottomEdgeAlignedLeft">
+        <Flyout.FlyoutPresenterTheme>
+          <ControlTheme TargetType="FlyoutPresenter" BasedOn="{StaticResource {x:Type FlyoutPresenter}}">
+            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="CornerRadius" Value="10" />
+          </ControlTheme>
+        </Flyout.FlyoutPresenterTheme>
+        <Grid Width="318" RowDefinitions="Auto,Auto,Auto" IsEnabled="{Binding #Trigger.IsEffectivelyEnabled}">
+          <Grid.Styles>
+            <Style Selector="CheckBox.loopFieldToggle">
+              <Setter Property="HorizontalAlignment" Value="Stretch" />
+              <Setter Property="MinHeight" Value="32" />
+              <Setter Property="Background" Value="Transparent" />
+              <Setter Property="Template">
+                <ControlTemplate>
+                  <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="8,5">
+                    <Grid ColumnDefinitions="Auto,*">
+                      <Border Name="Mark" Width="16" Height="16" CornerRadius="4" VerticalAlignment="Center"
+                              BorderThickness="1" BorderBrush="{DynamicResource BorderStrongBrush}">
+                        <PathIcon Name="Tick" Width="10" Height="8" IsVisible="False"
+                                  Foreground="{DynamicResource OnPrimaryBrush}" Data="M0 4 L1.5 2.5 L4 5 L9 0 L10.5 1.5 L4 8 Z" />
+                      </Border>
+                      <ContentPresenter Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"
+                                        Content="{TemplateBinding Content}" />
+                    </Grid>
+                  </Border>
+                </ControlTemplate>
+              </Setter>
+              <Setter Property="Cursor" Value="Hand" />
+            </Style>
+            <Style Selector="CheckBox.loopFieldToggle:checked">
+              <Setter Property="Background" Value="{DynamicResource PrimarySoftBrush}" />
+              <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+            </Style>
+            <Style Selector="CheckBox.loopFieldToggle:checked /template/ Border#Mark">
+              <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+            </Style>
+            <Style Selector="CheckBox.loopFieldToggle:checked /template/ PathIcon#Tick">
+              <Setter Property="IsVisible" Value="True" />
+            </Style>
+            <Style Selector="CheckBox.loopFieldToggle:pointerover">
+              <Setter Property="Background" Value="{DynamicResource PrimarySoftHoverBrush}" />
+            </Style>
+          </Grid.Styles>
+          <StackPanel Margin="6,2,6,10" Spacing="4">
+            <TextBlock Text="Показать на цикле" FontWeight="SemiBold" FontSize="16" />
+            <TextBlock Text="Выберите поля для редактирования на цикле." FontSize="13"
+                       Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+          <ScrollViewer Grid.Row="1" x:Name="FieldScroll" MaxHeight="372" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="2" Margin="0,0,10,0">
+              <StackPanel x:Name="Fields" Spacing="2" />
+              <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Margin="6,8,6,4" Padding="0,10,0,0">
+                <TextBlock Text="Настройки ноды" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+              </Border>
+              <StackPanel x:Name="Options" Spacing="2" />
+            </StackPanel>
+          </ScrollViewer>
+          <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,10,0,0">
+            <Grid ColumnDefinitions="*,Auto">
+              <Button Name="ClearSelection" Content="Снять все" Click="Clear" IsEnabled="{Binding !!DisplayedLoopFields.Length}"
+                      Padding="8,4" MinHeight="32" Background="Transparent" BorderThickness="0" FontSize="13" />
+              <Button Name="CloseSelection" Grid.Column="1" Classes="primary" Content="Готово" Click="Close"
+                      Padding="16,4" MinHeight="32" FontSize="13" />
+            </Grid>
+          </Border>
+        </Grid>
+      </Flyout>
+    </Button.Flyout>
+  </Button>
+</UserControl>

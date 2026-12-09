@@ -1,0 +1,138 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:step="using:TestBuilder.ViewModels.StepVM"
+             x:Class="TestBuilder.Views.LoopDevicePicker"
+             x:DataType="step:ForEachSlaveNodeViewModel">
+  <UserControl.Styles>
+    <Style Selector="Button.mode">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="3,5" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+    <Style Selector="Button.mode.active">
+      <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnPrimaryBrush}" />
+    </Style>
+    <Style Selector="Button.mode.active /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnPrimaryBrush}" />
+    </Style>
+    <Style Selector="TextBlock.missing">
+      <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.device">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="1" CornerRadius="7" Padding="9,7">
+            <Grid ColumnDefinitions="*,Auto">
+              <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center" />
+              <Border Grid.Column="1" Name="Track" Background="{DynamicResource BorderStrongBrush}"
+                      Width="32" Height="18" CornerRadius="9" Padding="3" Margin="8,0,0,0" VerticalAlignment="Center">
+                <Ellipse Name="Thumb" Width="12" Height="12" HorizontalAlignment="Left" Fill="White" />
+              </Border>
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ToggleButton.device:checked">
+      <Setter Property="Background" Value="{DynamicResource PrimarySoftBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.device:checked /template/ Border#Track">
+      <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.device:checked /template/ Ellipse#Thumb">
+      <Setter Property="HorizontalAlignment" Value="Right" />
+    </Style>
+    <Style Selector="ToggleButton.device:pointerover">
+      <Setter Property="BorderBrush" Value="{DynamicResource PrimaryHoverBrush}" />
+      <Setter Property="Background" Value="{DynamicResource PrimarySoftHoverBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.device.missing">
+      <Setter Property="Background" Value="{DynamicResource DangerSoftBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+    </Style>
+    <Style Selector="Button.batch">
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="Padding" Value="7,3" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+    </Style>
+  </UserControl.Styles>
+  <StackPanel Spacing="6">
+    <Grid ColumnDefinitions="*,Auto">
+      <TextBlock Text="Устройства цикла" FontWeight="SemiBold" VerticalAlignment="Center" />
+      <TextBlock Grid.Column="1" Text="{Binding DeviceSource}" IsVisible="{Binding HasAvailableDevices}"
+                 Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" VerticalAlignment="Center" />
+    </Grid>
+    <Border CornerRadius="9" Padding="3" Background="{DynamicResource SurfaceMutedBrush}"
+            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+      <Grid ColumnDefinitions="45*,55*">
+        <Button Classes="mode" Classes.active="{Binding IsSingleDevice}" Content="Одно устройство"
+                Command="{Binding ChooseSingleDeviceCommand}" />
+        <Button Grid.Column="1" Classes="mode" Classes.active="{Binding !IsSingleDevice}" Content="Несколько устройств"
+                Command="{Binding ChooseMultipleDevicesCommand}" />
+      </Grid>
+    </Border>
+    <ComboBox x:Name="SingleDevicePicker" IsVisible="{Binding IsSingleDevice}" HorizontalAlignment="Stretch"
+              HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" FontSize="13"
+              AutomationProperties.Name="Устройство цикла" PlaceholderText="Выберите устройство"
+              ItemsSource="{Binding SingleDeviceOptions}" SelectedItem="{Binding SingleDevice, Mode=OneWay}"
+              SelectionChanged="OnSingleDeviceChanged">
+      <ComboBox.ItemTemplate>
+        <DataTemplate x:DataType="step:LoopDeviceChoice">
+          <TextBlock Text="{Binding Label}" Classes.missing="{Binding Missing}" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}" />
+        </DataTemplate>
+      </ComboBox.ItemTemplate>
+    </ComboBox>
+    <StackPanel Spacing="6" IsVisible="{Binding !IsSingleDevice}">
+      <TextBlock IsVisible="{Binding !HasDevices}" TextWrapping="Wrap" FontSize="13"
+                 Foreground="{DynamicResource TextSecondaryBrush}"
+                 Text="Подключите стенд или добавьте устройства в «Оборудование профиля…»." />
+      <ScrollViewer IsVisible="{Binding HasDevices}" MaxHeight="202" HorizontalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding DeviceRows}" Margin="0,0,6,0">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><StackPanel Spacing="5" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="step:LoopDeviceRow">
+              <ToggleButton Classes="device" Classes.missing="{Binding Missing}" IsChecked="{Binding Selected, Mode=TwoWay}"
+                            AutomationProperties.Name="{Binding Label}" ToolTip.Tip="{Binding Label}" MinHeight="36">
+                <Grid ColumnDefinitions="52,*">
+                  <TextBlock Text="{Binding Id, StringFormat='ID {0}'}" FontSize="12" FontWeight="SemiBold"
+                             Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13" TextTrimming="CharacterEllipsis"
+                             Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                </Grid>
+              </ToggleButton>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+      <Grid IsVisible="{Binding HasDevices}" ColumnDefinitions="*,Auto,Auto">
+        <TextBlock Text="{Binding DeviceSummary}" VerticalAlignment="Center" FontSize="12"
+                   Foreground="{DynamicResource TextSecondaryBrush}" />
+        <Button Grid.Column="1" Classes="batch" Content="Все" IsVisible="{Binding HasAvailableDevices}"
+                Command="{Binding SelectAllDevicesCommand}" ToolTip.Tip="Выбрать все доступные устройства" />
+        <Button Grid.Column="2" Classes="batch" Content="Снять все" IsEnabled="{Binding HasSelection}"
+                Command="{Binding ClearDevicesCommand}" />
+      </Grid>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

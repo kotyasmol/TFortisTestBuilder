@@ -9,7 +9,7 @@ namespace TestBuilder.ViewModels.StepVM
     public sealed record LoopFieldGroup(NodeViewModel Node, string Path, string[] Fields);
 
     /// <summary>
-    /// Составная нода цикла по диапазону Modbus slave-устройств.
+    /// Составная нода цикла по выбранным устройствам Modbus.
     /// Снаружи выглядит как один блок, внутри содержит отдельный редактируемый граф действий.
     /// </summary>
     public partial class ForEachSlaveNodeViewModel : CompositeNodeViewModel
@@ -29,13 +29,17 @@ namespace TestBuilder.ViewModels.StepVM
         private byte step = 1;
 
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(RunSummary))]
         private bool stopOnError = true;
 
-        [ObservableProperty] private bool repeatOnSameSlave;
         [ObservableProperty] private int repeatCount = 1;
         [ObservableProperty] private string indexVariable = "iteration";
         [ObservableProperty] private bool untilSuccess;
         [ObservableProperty] private int repeatDelayMs;
+        internal const int DefaultRetryTimeoutSeconds = 60;
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(RunSummary), nameof(TimeoutInputSeconds))]
+        private int? retryTimeoutSeconds = DefaultRetryTimeoutSeconds;
 
         public ConnectorViewModel In { get; }
 
@@ -58,6 +62,7 @@ namespace TestBuilder.ViewModels.StepVM
             AddOutput(ErrorOut);
 
             EnsureDefaultBodyNodes();
+            RefreshDevices();
         }
 
         public override void EnsureDefaultBodyNodes()
@@ -84,11 +89,13 @@ namespace TestBuilder.ViewModels.StepVM
             FromSlaveId = FromSlaveId,
             ToSlaveId = ToSlaveId,
             Step = Step,
+            DeviceTarget = new LoopTarget(SelectedSlaveIds?.ToArray(), RepeatOnSameSlave, DeviceTarget.Single),
             StopOnError = StopOnError,
-            RepeatOnSameSlave = RepeatOnSameSlave,
             RepeatCount = RepeatCount,
+            InactiveRepeatCount = InactiveRepeatCount,
             IndexVariable = IndexVariable,
             UntilSuccess = UntilSuccess,
+            RetryTimeoutSeconds = RetryTimeoutSeconds,
             RepeatDelayMs = RepeatDelayMs
         };
     }

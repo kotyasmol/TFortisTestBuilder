@@ -367,9 +367,15 @@ public class ParallelGraphCompilationTests
         Connect(loop.BodyGraph, load, bodyEnd);
         var independentLoad = new ModbusWriteNodeViewModel { SlaveId = 5, Address = 1414, Value = 1 };
 
-        var compiled = Compile(TwoBranchGraph(loop, independentLoad));
-
+        var graph = TwoBranchGraph(loop, independentLoad);
+        var compiled = Compile(graph);
         Assert.Equal(2, compiled.StartNode.ParallelTransitions[StepResult.Next].Branches.Count);
+
+        // Only the explicit selection can overlap the other branch once the range was edited.
+        loop.SelectedSlaveIds = [1, 5];
+        Assert.Contains("Modbus", Assert.Throws<InvalidOperationException>(() => Compile(graph)).Message);
+        independentLoad.SlaveId = 3;
+        Assert.Equal(2, Compile(graph).StartNode.ParallelTransitions[StepResult.Next].Branches.Count);
     }
 
     [Theory]
@@ -594,17 +600,25 @@ public class ParallelGraphCompilationTests
     }
 
     [Fact]
-    public void FutureParallelVersion_IsRejectedInsteadOfSilentlyChangingExecution()
+    public void FutureParallelVersion_PreservesGraphForMigrationAndRejectsExecution()
     {
         using var modbus = new ModbusService();
-        var vm = new TestViewModel(modbus, new SlaveManager(modbus));
-        var existingNodes = vm.RootGraph.Nodes.ToArray();
+        using var vm = new TestViewModel(modbus, new SlaveManager(modbus));
         var profile = JsonNode.Parse(ReadProfile(ParallelProfile))!;
         profile["nodes"]![0]!["type"] = "Start (parallel v2)";
-        var json = profile.ToJsonString();
+        var name = GraphSerializer.Deserialize(profile.ToJsonString(), vm);
 
-        Assert.Throws<InvalidOperationException>(() => GraphSerializer.Deserialize(json, vm));
-        Assert.Equal(existingNodes, vm.RootGraph.Nodes);
+        var legacy = Assert.Single(vm.Nodes.OfType<LegacyNodeViewModel>());
+        Assert.Equal("Start (parallel v2)", legacy.Title);
+        Assert.False(legacy.CanMigrate);
+        Assert.Equal(profile["connections"]!.AsArray().Count, vm.Connections.Count);
+        var saved = GraphSerializer.Serialize(vm, name);
+        GraphSerializer.Deserialize(saved, vm);
+        Assert.Equal("Start (parallel v2)", Assert.Single(vm.Nodes.OfType<LegacyNodeViewModel>()).Title);
+        Assert.Equal(profile["connections"]!.AsArray().Count, vm.Connections.Count);
+        Assert.Contains("обновите ноду", Assert.Throws<InvalidOperationException>(() => Compile(vm.RootGraph)).Message);
+        Assert.Throws<InvalidOperationException>(() =>
+            GraphCompiler.ValidateRunConnections(vm.RootGraph, vm.RootGraph.Hardware, null));
     }
 
     [Fact]

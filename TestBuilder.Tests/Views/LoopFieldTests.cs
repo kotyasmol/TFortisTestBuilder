@@ -1,5 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using TestBuilder.Domain.Modbus.Models;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -65,7 +67,294 @@ public class LoopFieldTests
     }
 
     [Fact]
-    public Task ClickPinAndEditOnlySelectedFieldsOnOuterCard() => InEditor((vm, view, window) =>
+    public Task TwoLoopsKeepIndependentModesAndTargets() => InEditor((vm, view, window) =>
+    {
+        DeviceDefinition Device(byte id, string name) => new()
+            { SlaveId = id, Name = name, Registers = [new RegisterDefinition { Address = 100 }] };
+        vm.ApplyHardware(new HardwareConfiguration { Devices =
+            [Device(1, "Контроллер стенда"), Device(3, "Нагрузка EL-60 № 1"), Device(7, "Нагрузка EL-60 № 2"), Device(12, "Блок питания PS-3")] });
+        var single = new ForEachSlaveNodeViewModel { Location = new Point(50, 80),
+            DeviceTarget = new LoopTarget([7], false, true), RepeatCount = 3, PauseSeconds = 2 };
+        var multiple = new ForEachSlaveNodeViewModel { Location = new Point(550, 80),
+            DeviceTarget = new LoopTarget([3, 7], false, false), RepeatCount = 3, PauseSeconds = 2 };
+        vm.Nodes.Add(single);
+        vm.Nodes.Add(multiple);
+        window.Height = 970;
+        Layout(window);
+        var editor = view.GetVisualDescendants().OfType<Nodify.NodifyEditor>().Single();
+        editor.FitToScreen();
+        Layout(window);
+        var pickers = view.GetVisualDescendants().OfType<LoopDevicePicker>().ToArray();
+        var left = pickers.Single(p => p.DataContext == single);
+        var right = pickers.Single(p => p.DataContext == multiple);
+        Assert.True(left.GetVisualDescendants().OfType<ComboBox>().Single().IsEffectivelyVisible);
+        Assert.False(right.GetVisualDescendants().OfType<ComboBox>().Single().IsEffectivelyVisible);
+        if (Environment.GetEnvironmentVariable("TFORTIS_LOOP_SCREENSHOTS") is { } folder)
+        {
+            var cards = new[] { left, right }.Select(p => p.GetVisualAncestors().OfType<Nodify.Node>().First()).ToArray();
+            var size = new Size(cards.Sum(c => c.Bounds.Width) + 48, cards.Max(c => c.Bounds.Height) + 24);
+            using var image = new Avalonia.Media.Imaging.RenderTargetBitmap(PixelSize.FromSize(size, 1));
+            using (var drawing = image.CreateDrawingContext())
+            {
+                double x = 12;
+                foreach (var card in cards)
+                {
+                    drawing.DrawRectangle(new Avalonia.Media.VisualBrush(card) { Stretch = Avalonia.Media.Stretch.Fill },
+                        null, new Rect(new Point(x, 12), card.Bounds.Size));
+                    x += card.Bounds.Width + 24;
+                }
+            }
+            image.Save(Path.Combine(folder, "loop-modes.png"));
+        }
+        Click(window, left.GetVisualDescendants().OfType<Button>().Single(b => b.Command == single.ChooseMultipleDevicesCommand));
+        Assert.False(single.IsSingleDevice);
+        Assert.Equal(new byte[] { 7 }, single.DeviceIds);
+        Assert.False(multiple.IsSingleDevice);
+        Assert.Equal(new byte[] { 3, 7 }, multiple.DeviceIds);
+    });
+
+    [Fact]
+    public Task DeviceSwitchesFollowTheStandAndProfileWithoutChangingSelection() => InEditor((vm, view, window) =>
+    {
+        using var bus = new ModbusService();
+        var registry = SlaveRegistry.Instance;
+        var previous = new System.Collections.ObjectModel.ObservableCollection<SlaveModelBase>(registry.Slaves);
+        var connected = registry.IsConnected;
+        try
+        {
+            registry.NotifyConnected(false);
+            var loop = (ForEachSlaveNodeViewModel)vm.AvailableNodes.OfType<ForEachSlaveNodeViewModel>().Single().Clone();
+            loop.Location = new Point(180, 90);
+            loop.BodyGraph.Nodes.Add(new CheckRegisterRangeNodeViewModel
+                { CustomName = "Питание", UseCurrentSlaveId = true, LoopFields = ["Min", "Max"], Min = 10, Max = 20 });
+            vm.Nodes.Add(loop);
+            Layout(window);
+            Assert.Empty(loop.DeviceRows);
+            DeviceDefinition Device(byte id, string name) => new()
+                { SlaveId = id, Name = name, Registers = [new RegisterDefinition { Address = 100 }] };
+            var devices = new[] { Device(7, "Нагрузка EL-60 № 2"), Device(1, "Контроллер стенда"),
+                Device(3, "Нагрузка EL-60 № 1"), Device(12, "Блок питания PS-3") };
+            vm.ApplyHardware(new HardwareConfiguration { Devices = devices.ToList() });
+            Layout(window);
+            var picker = view.GetVisualDescendants().OfType<LoopDevicePicker>().Single();
+            ToggleButton Switch(int id) => picker.GetVisualDescendants().OfType<ToggleButton>()
+                .Single(c => c.DataContext is LoopDeviceRow r && r.Id == id);
+            Assert.Equal(new byte[] { 1, 3, 7, 12 }, loop.DeviceRows.Select(r => r.Id));
+            Assert.Empty(loop.DeviceIds);
+            var one = picker.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Одно устройство"));
+            var many = picker.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Несколько устройств"));
+            var single = picker.GetVisualDescendants().OfType<ComboBox>().Single();
+            Assert.True(single.IsEffectivelyVisible);
+            Assert.Null(single.SelectedItem);
+            Assert.DoesNotContain(picker.GetVisualDescendants().OfType<ToggleButton>(), c => c.DataContext is LoopDeviceRow && c.IsEffectivelyVisible);
+            Click(window, many);
+            Assert.True(Switch(3).IsEffectivelyVisible);
+            Assert.False(single.IsEffectivelyVisible);
+            Click(window, Switch(3));
+            Click(window, Switch(7));
+            Assert.Equal(new byte[] { 3, 7 }, loop.SelectedSlaveIds);
+            vm.UndoCommand.Execute(null);
+            Layout(window);
+            Assert.True(Switch(3).IsChecked);
+            Assert.False(Switch(7).IsChecked);
+            vm.RedoCommand.Execute(null);
+            Layout(window);
+            Assert.True(Switch(7).IsChecked);
+            var before = Save(vm);
+            registry.SyncSlaves(new(devices.Select(d => new ConfiguredSlaveModel(d, bus))));
+            registry.NotifyConnected(true);
+            Layout(window);
+            Assert.Equal("На стенде", loop.DeviceSource);
+            Assert.Equal(before, Save(vm));
+            view.GetVisualDescendants().OfType<Nodify.NodifyEditor>().Single().FitToScreen();
+            Layout(window);
+            Capture(window, "devices");
+            var count = view.GetVisualDescendants().OfType<NumericUpDown>().Single(c => c.Name == "LoopRepeatCount");
+            var plus = view.GetVisualDescendants().OfType<Button>().Single(b => b.Command == loop.IncreaseCountCommand);
+            var pause = view.GetVisualDescendants().OfType<NumericUpDown>().Single(c => c.Name == "LoopPauseSeconds");
+            Assert.False(pause.IsEffectivelyVisible);
+            Click(window, plus);
+            Click(window, plus);
+            Assert.Equal(3m, count.Value);
+            Assert.True(pause.IsEffectivelyVisible);
+            pause.Value = 2m;
+            Layout(window);
+            Assert.Equal(2000, loop.RepeatDelayMs);
+            Assert.Contains("Всего 6 раз", loop.RunSummary);
+            view.GetVisualDescendants().OfType<Nodify.NodifyEditor>().Single().FitToScreen();
+            Layout(window);
+            Capture(window, "repeats");
+            Click(window, one);
+            Assert.True(single.IsEffectivelyVisible);
+            Assert.Null(single.SelectedItem);
+            Assert.Throws<InvalidOperationException>(loop.ValidateDeviceSelection);
+            Click(window, single);
+            Assert.True(single.IsDropDownOpen);
+            var menu = single.GetVisualDescendants().OfType<Popup>().Single();
+            var option = menu.Child!.GetVisualDescendants().OfType<ComboBoxItem>()
+                .Single(c => c.DataContext is LoopDeviceChoice { Id: 7 });
+            Click(window, option);
+            Assert.False(single.IsDropDownOpen);
+            Assert.Equal(new byte[] { 7 }, loop.DeviceIds);
+            Assert.Equal("ID 7 — 3 раза.", loop.RunSummary);
+            Assert.True(one.Classes.Contains("active"));
+            Assert.False(many.Classes.Contains("active"));
+            view.GetVisualDescendants().OfType<Nodify.NodifyEditor>().Single().FitToScreen();
+            Layout(window);
+            Capture(window, "single-device");
+            Click(window, many);
+            Assert.Equal(new byte[] { 3, 7 }, loop.DeviceIds);
+            vm.UndoCommand.Execute(null);
+            Layout(window);
+            Assert.Equal((byte)7, Assert.IsType<LoopDeviceChoice>(single.SelectedItem).Id);
+            vm.RedoCommand.Execute(null);
+            Layout(window);
+            Assert.Equal(new byte[] { 3, 7 }, loop.DeviceIds);
+            view.GetVisualDescendants().OfType<Nodify.NodifyEditor>().Single().FitToScreen();
+            Layout(window);
+            Capture(window, "multiple-devices");
+            var timeout = view.GetVisualDescendants().OfType<NumericUpDown>().Single(c => c.Name == "LoopRetryTimeout");
+            Assert.False(timeout.IsEffectivelyVisible);
+            var retry = view.GetVisualDescendants().OfType<CheckBox>().Single(c => Equals(c.Content, "Повторять до первого успеха"));
+            Click(window, retry);
+            Assert.True(timeout.IsEffectivelyVisible);
+            Assert.Equal(60m, timeout.Value);
+            foreach (var field in new[] { count, pause, timeout })
+            {
+                var input = Assert.Single(field.GetVisualDescendants().OfType<TextBox>());
+                Assert.Equal(Avalonia.Media.TextAlignment.Center, input.TextAlignment);
+                Assert.Equal(Avalonia.Layout.VerticalAlignment.Center, input.VerticalContentAlignment);
+                Assert.Equal(input.Padding.Top, input.Padding.Bottom);
+                Assert.Equal(input.Padding.Left, input.Padding.Right);
+            }
+            timeout.Value = 20m;
+            Layout(window);
+            Assert.Equal(20, loop.RetryTimeoutSeconds);
+            Assert.Contains("20 с", loop.RunSummary);
+            Assert.Contains("выход «Нет»", loop.RunSummary);
+            loop.StopOnError = false;
+            Assert.Contains("следующему ID", loop.RunSummary);
+            loop.StopOnError = true;
+            view.GetVisualDescendants().OfType<Nodify.NodifyEditor>().Single().FitToScreen();
+            Layout(window);
+            Capture(window, "timeout");
+            Assert.DoesNotContain("Всего", loop.RunSummary);
+            before = Save(vm);
+            window.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+            Layout(window);
+            Capture(window, "repeats-dark");
+            registry.SyncSlaves(new() { new ConfiguredSlaveModel(Device(3, "Новая нагрузка"), bus),
+                new ConfiguredSlaveModel(Device(20, "Датчик"), bus) });
+            Layout(window);
+            Assert.Equal("Новая нагрузка", loop.DeviceRows.Single(r => r.Id == 3).Name);
+            Assert.True(Switch(3).IsChecked);
+            Assert.False(Switch(20).IsChecked);
+            Assert.True(loop.DeviceRows.Single(r => r.Id == 7).Missing);
+            Assert.Throws<InvalidOperationException>(loop.ValidateDeviceSelection);
+            Assert.Equal(before, Save(vm));
+            Click(window, one);
+            Assert.True(Assert.IsType<LoopDeviceChoice>(single.SelectedItem).Missing);
+            Assert.Throws<InvalidOperationException>(loop.ValidateDeviceSelection);
+            var missing = Save(vm);
+            registry.SyncSlaves(new(devices.Select(d => new ConfiguredSlaveModel(d, bus))));
+            Layout(window);
+            Assert.Equal((byte)7, loop.SingleDevice?.Id);
+            Assert.False(loop.SingleDevice!.Missing);
+            Assert.Equal(loop.SingleDevice, single.SelectedItem);
+            Assert.Equal(missing, Save(vm));
+            loop.ValidateDeviceSelection();
+            Click(window, many);
+            Assert.Equal(before, Save(vm));
+            Click(window, Switch(7));
+            loop.ValidateDeviceSelection();
+            registry.NotifyConnected(false);
+            Layout(window);
+            Assert.Equal("Из профиля", loop.DeviceSource);
+            Assert.False(Switch(7).IsChecked);
+            Click(window, picker.GetVisualDescendants().OfType<Button>().Single(c => Equals(c.Content, "Все")));
+            Assert.Equal(new byte[] { 1, 3, 7, 12 }, loop.DeviceIds);
+            Click(window, picker.GetVisualDescendants().OfType<Button>().Single(c => Equals(c.Content, "Снять все")));
+            Assert.Empty(loop.DeviceIds);
+            Click(window, one);
+            Assert.Equal((byte)7, Assert.IsType<LoopDeviceChoice>(single.SelectedItem).Id);
+            single.SelectedItem = loop.SingleDeviceOptions.Single(d => d.Id == null);
+            Layout(window);
+            Assert.True(loop.RepeatOnSameSlave);
+            Assert.Empty(loop.DeviceIds);
+            loop.ValidateDeviceSelection();
+            Click(window, many);
+            Assert.False(loop.RepeatOnSameSlave);
+            Assert.Empty(loop.DeviceIds);
+            vm.IsConnecting = true;
+            Layout(window);
+            Assert.False(one.IsEffectivelyEnabled);
+            Assert.False(many.IsEffectivelyEnabled);
+            Assert.False(single.IsEffectivelyEnabled);
+            Assert.False(Switch(3).IsEffectivelyEnabled);
+            Assert.False(plus.IsEffectivelyEnabled);
+            Assert.False(pause.IsEffectivelyEnabled);
+            vm.IsConnecting = false;
+            vm.ApplyHardware(new HardwareConfiguration { Devices = Enumerable.Range(1, 24)
+                .Select(id => Device((byte)id, $"Нагрузка № {id}")).ToList() });
+            Layout(window);
+            var scroll = picker.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.IsEffectivelyVisible);
+            var point = scroll.TranslatePoint(new Point(80, 60), window)!.Value;
+            window.MouseWheel(point, new Vector(0, -3));
+            Layout(window);
+            Assert.True(scroll.Offset.Y > 0);
+            Click(window, Switch(24));
+            Assert.Equal(new byte[] { 24 }, loop.DeviceIds);
+        }
+        finally
+        {
+            registry.SyncSlaves(previous);
+            registry.NotifyConnected(connected);
+        }
+    });
+
+    [Fact]
+    public Task RangeLimitsShareOneRowOnlyWhenBothArePinned() => InEditor((vm, view, window) =>
+    {
+        var loop = new ForEachSlaveNodeViewModel { Location = new Point(90, 90), SelectedSlaveIds = [7] };
+        var register = new CheckRegisterRangeNodeViewModel
+            { CustomName = "Питание", LoopFields = ["Min", "Max"], Min = 10, Max = 20 };
+        var variable = new CheckVariableRangeNodeViewModel
+            { CustomName = "Температура", LoopFields = ["Max", "Min"], Min = -40, Max = 85 };
+        loop.BodyGraph.Nodes.Add(register);
+        loop.BodyGraph.Nodes.Add(variable);
+        vm.Nodes.Add(loop);
+        var before = Save(vm);
+        Layout(window);
+        Assert.Equal(before, Save(vm));
+
+        TextBox Limit(NodeViewModel node, string key) => view.GetVisualDescendants().OfType<Grid>()
+            .Single(row => row.DataContext == node && LoopField.GetKey(row) == key).Children.OfType<TextBox>().Single();
+        foreach (var node in new NodeViewModel[] { register, variable })
+        {
+            var low = Limit(node, "Min");
+            var high = Limit(node, "Max");
+            var left = low.TranslatePoint(default, view)!.Value;
+            var right = high.TranslatePoint(default, view)!.Value;
+            Assert.Equal(left.Y, right.Y, 2);
+            Assert.True(left.X < right.X);
+            Assert.True(low.Bounds.Width > 60 && high.Bounds.Width > 60);
+        }
+        var pairedWidth = Limit(register, "Max").Bounds.Width;
+        Limit(register, "Min").Text = "12";
+        Limit(variable, "Max").Text = "90";
+        Layout(window);
+        Assert.Equal(12, register.Min);
+        Assert.Equal(20, register.Max);
+        Assert.Equal(-40, variable.Min);
+        Assert.Equal(90, variable.Max);
+        register.SetLoopField("Min", false);
+        Layout(window);
+        Assert.True(Limit(register, "Max").Bounds.Width > pairedWidth * 2);
+        Assert.Equal(12, register.Min);
+    });
+
+    [Fact]
+    public Task ChooseFieldsAndEditOnlySelectedValuesOnOuterCard() => InEditor((vm, view, window) =>
     {
         var loop = new ForEachSlaveNodeViewModel();
         var first = new CheckRegisterRangeNodeViewModel { Location = new Point(320, 90), Min = 11, Max = 64, CustomName = "Питание" };
@@ -77,29 +366,44 @@ public class LoopFieldTests
         Assert.Empty(Pins(view));
         vm.OpenCompositeNodeBodyCommand.Execute(loop);
         Layout(window);
-        CheckBox Pin(NodeViewModel node, string key) => Pins(view).Single(c => c.DataContext == node && Equals(c.Tag, key));
-        Click(window, Pin(first, "Min"));
+        Assert.Empty(Pins(view));
+        var menu = Open(window, view, first);
+        CheckBox Pin(string key) => Pins(menu).Single(c => Equals(c.Tag, key));
+        Click(window, Pin("Min"));
         Assert.Equal(new[] { "Min" }, first.LoopFields);
         vm.UndoCommand.Execute(null);
         Layout(window);
-        Assert.False(Pin(first, "Min").IsChecked);
+        Assert.False(Pin("Min").IsChecked);
         vm.RedoCommand.Execute(null);
         Layout(window);
-        Assert.True(Pin(first, "Min").IsChecked);
-        Click(window, Pin(second, "Min"));
-        Click(window, Pin(second, "LiveRead"));
+        Assert.True(Pin("Min").IsChecked);
+        Click(window, ButtonIn(menu, "CloseSelection"));
+        menu = Open(window, view, second);
+        Click(window, Pin("Min"));
+        Click(window, Pin("LiveRead"));
         vm.UndoCommand.Execute(null);
         Layout(window);
-        Assert.True(Pin(second, "Min").IsChecked);
-        Assert.False(Pin(second, "LiveRead").IsChecked);
+        Assert.True(Pin("Min").IsChecked);
+        Assert.False(Pin("LiveRead").IsChecked);
         vm.RedoCommand.Execute(null);
         Layout(window);
+        Assert.Equal("2", Picker(view, second).FindControl<TextBlock>("Count")!.Text);
+        Assert.False(second.LiveRead);
+        Capture(TopLevel.GetTopLevel(menu)!, "picker");
+        Click(window, ButtonIn(menu, "ClearSelection"));
+        Assert.Empty(second.LoopFields);
+        Assert.Equal(11, second.Min);
+        vm.UndoCommand.Execute(null);
+        Layout(window);
+        Assert.Equal(new[] { "Min", "LiveRead" }, second.LoopFields);
+        Click(window, ButtonIn(menu, "CloseSelection"));
         Capture(window, "body");
         var before = Save(vm);
         vm.GoBackGraphCommand.Execute(null);
         Layout(window);
         Assert.Equal(before, Save(vm));
         Assert.Empty(Pins(view));
+        Assert.Empty(view.GetVisualDescendants().OfType<LoopFieldPicker>());
         Capture(window, "outside");
         TextBox Input(NodeViewModel source) => view.GetVisualDescendants().OfType<TextBox>().Single(t => t.DataContext == source);
         Assert.Equal("11", Input(first).Text);
@@ -126,14 +430,44 @@ public class LoopFieldTests
         Layout(window);
         Assert.True(vm.CheckEditorInputs());
         vm.OpenCompositeNodeBodyCommand.Execute(loop);
+        window.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
         Layout(window);
-        Assert.True(Pin(first, "Min").IsChecked);
-        Click(window, Pin(first, "Min"));
+        menu = Open(window, view, first);
+        Assert.True(Pin("Min").IsChecked);
+        Capture(TopLevel.GetTopLevel(menu)!, "picker-dark");
+        Click(window, Pin("Min"));
+        Click(window, ButtonIn(menu, "CloseSelection"));
         vm.GoBackGraphCommand.Execute(null);
         Layout(window);
         Assert.Equal(34, first.Min);
         Assert.Same(second, Assert.Single(loop.LoopGroups).Node);
         Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBox>(), t => t.DataContext == first);
+    });
+
+    [Fact]
+    public Task HiddenSelectionsCanBeRemovedAndRunningLocksTheMenu() => InEditor((vm, view, window) =>
+    {
+        var loop = new ForEachSlaveNodeViewModel();
+        var write = new ModbusWriteNodeViewModel { Location = new Point(320, 90), VerifyDelayMs = 450, LoopFields = ["VerifyDelayMs"] };
+        loop.BodyGraph.Nodes.Add(write);
+        vm.Nodes.Add(loop);
+        vm.OpenCompositeNodeBodyCommand.Execute(loop);
+        Layout(window);
+        var menu = Open(window, view, write);
+        var delay = Pins(menu).Single(c => Equals(c.Tag, "VerifyDelayMs"));
+        Assert.True(delay.IsChecked);
+        Assert.Contains("скрыто", Assert.IsType<TextBlock>(delay.Content).Text);
+        Click(window, delay);
+        Assert.False(delay.IsVisible);
+        Assert.Empty(write.LoopFields);
+        Assert.Equal(450, write.VerifyDelayMs);
+        Assert.False(ButtonIn(menu, "ClearSelection").IsEffectivelyEnabled);
+        Click(window, Pins(menu).Single(c => Equals(c.Tag, "CustomName")));
+        Assert.Equal(new[] { "CustomName" }, write.LoopFields);
+        vm.IsConnecting = true;
+        Layout(window);
+        Assert.False(Picker(view, write).IsEffectivelyEnabled);
+        Assert.False(menu.IsEffectivelyEnabled);
     });
 
     [Fact]
@@ -182,7 +516,21 @@ public class LoopFieldTests
             loop.BodyGraph.Nodes.Add(node);
             vm.OpenCompositeNodeBodyCommand.Execute(loop);
             Layout(window);
-            var keys = Pins(view).Where(c => c.DataContext == node).Select(c => (string)c.Tag!).ToArray();
+            var trigger = Picker(view, node).FindControl<Button>("Trigger")!;
+            var flyout = Assert.IsType<Flyout>(trigger.Flyout);
+            flyout.ShowAt(trigger);
+            Layout(window);
+            var menu = Assert.IsType<Grid>(flyout.Content);
+            var choices = Pins(menu).ToArray();
+            foreach (var choice in choices)
+            {
+                var caption = Assert.IsType<TextBlock>(choice.Content).Text;
+                Assert.True(!string.IsNullOrWhiteSpace(caption) && !caption.StartsWith("Параметр"),
+                    $"{node.GetType().Name} {choice.Tag} missing caption");
+            }
+            var keys = choices.Select(c => (string)c.Tag!).Where(key => !LoopField.Options.Any(o => o.Key == key)).ToArray();
+            flyout.Hide();
+            Layout(window);
             Assert.True(keys.Any(key => key != "RunOnlyOnFirstRun"), node.GetType().Name);
             if (node is not LabelNodeViewModel)
             {
@@ -208,6 +556,19 @@ public class LoopFieldTests
             node.Dispose();
         }
     });
+
+    private static LoopFieldPicker Picker(Control view, NodeViewModel node) =>
+        view.GetVisualDescendants().OfType<LoopFieldPicker>().Single(p => p.DataContext == node);
+    private static Button ButtonIn(Control menu, string name) =>
+        menu.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name);
+    private static Grid Open(Window window, Control view, NodeViewModel node)
+    {
+        var trigger = Picker(view, node).FindControl<Button>("Trigger")!;
+        Click(window, trigger);
+        var flyout = Assert.IsType<Flyout>(trigger.Flyout);
+        Assert.True(flyout.IsOpen);
+        return Assert.IsType<Grid>(flyout.Content);
+    }
 
     private static IEnumerable<CheckBox> Pins(Control view) =>
         view.GetVisualDescendants().OfType<CheckBox>().Where(c => c.Classes.Contains("loopFieldToggle"));
@@ -237,13 +598,16 @@ public class LoopFieldTests
     private static void Click(Window window, Control control)
     {
         Assert.True(control.IsEffectivelyVisible);
-        var point = control.TranslatePoint(new Point(10, control.Bounds.Height / 2), window)!.Value;
-        WorkspacePageTesting.MouseDown(window, point, MouseButton.Left);
-        WorkspacePageTesting.MouseUp(window, point, MouseButton.Left);
+        control.BringIntoView();
+        Layout(window);
+        var top = TopLevel.GetTopLevel(control)!;
+        var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), top)!.Value;
+        HeadlessWindowExtensions.MouseDown(top, point, MouseButton.Left);
+        HeadlessWindowExtensions.MouseUp(top, point, MouseButton.Left);
         Layout(window);
     }
 
-    private static void Capture(Window window, string name)
+    private static void Capture(TopLevel window, string name)
     {
         if (Environment.GetEnvironmentVariable("TFORTIS_LOOP_SCREENSHOTS") is not { } folder) return;
         using var frame = window.CaptureRenderedFrame();

@@ -101,11 +101,7 @@ internal static class ParallelResourceValidator
         IReadOnlyCollection<byte>? currentSlaves)
     {
         if (loop.RepeatOnSameSlave) return currentSlaves;
-        if (loop.Step <= 0 || loop.FromSlaveId > loop.ToSlaveId) return null;
-        var slaves = new List<byte>();
-        for (var id = (int)loop.FromSlaveId; id <= loop.ToSlaveId; id += loop.Step)
-            slaves.Add((byte)id);
-        return slaves;
+        return loop.DeviceIds is { Length: > 0 } ids ? ids : null;
     }
 
     private static void ValidateWrite(ModbusWriteNodeViewModel write, Resources usage, IReadOnlyCollection<byte>? slaves,

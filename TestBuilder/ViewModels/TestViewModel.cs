@@ -207,7 +207,7 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
         new SendTestReportNodeViewModel(),
         new LabelNodeViewModel(),
         new SubtestNodeViewModel(),
-        new ForEachSlaveNodeViewModel(),
+        new ForEachSlaveNodeViewModel { SelectedSlaveIds = [] },
         new WaitUntilNodeViewModel(),
         new OperatorActionNodeViewModel()
     };
@@ -1371,19 +1371,19 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
                     await dialog.ShowAsync(mainWindow); token.ThrowIfCancellationRequested();
                     return dialog.Confirmed ? dialog.InputText : null;
                 }),
-                OperatorPrompt = async message =>
+                OperatorPrompt = async (message, token) =>
                 {
                     return await Dispatcher.UIThread.InvokeAsync(async () =>
                     {
                         if (IsOperatorView)
-                            return await Station.RequestActionAsync(message, context!.CancellationToken);
+                            return await Station.RequestActionAsync(message, token);
                         if (mainWindow == null)
                             throw new InvalidOperationException("Не найдено окно для инструкции оператору.");
                         var dialog = new Views.OperatorActionView(message);
-                        using var registration = context!.CancellationToken.Register(() =>
+                        using var registration = token.Register(() =>
                             Dispatcher.UIThread.Post(() => dialog.Close()));
                         await dialog.ShowAsync(mainWindow);
-                        context.CancellationToken.ThrowIfCancellationRequested();
+                        token.ThrowIfCancellationRequested();
                         return dialog.Confirmed;
                     });
                 }
@@ -2269,7 +2269,7 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
             "Send Test Report" => new SendTestReportNodeViewModel { Location = location },
             "Метка" => new LabelNodeViewModel { Location = location },
             "Подтест" => new SubtestNodeViewModel { Location = location },
-            "Цикл For" => new ForEachSlaveNodeViewModel { Location = location },
+            "Цикл For" => new ForEachSlaveNodeViewModel { Location = location, SelectedSlaveIds = [] },
             "Ожидание значения" => new WaitUntilNodeViewModel { Location = location },
             "Действие оператора" => new OperatorActionNodeViewModel { Location = location },
             _ => null

@@ -83,7 +83,6 @@
               </StackPanel>
               <TextBlock Text="Элементы платы через запятую" TextWrapping="Wrap" />
               <TextBox Text="{Binding BoardElements}" Watermark="VCC, K5" />
-              <views:LoopOptionPicker IsVisible="{Binding IsInsideLoop}" />
             </StackPanel></Flyout></Button.Flyout>
           </Button>
           <Button x:Name="ColorPickerTrigger"
@@ -177,6 +176,21 @@
     <Style Selector="AutoCompleteBox.profileIdentity /template/ TextBox">
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
+    <Style Selector="NumericUpDown.loopNumber">
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="3,0" />
+    </Style>
+    <Style Selector="NumericUpDown.loopNumber /template/ ButtonSpinner /template/ Border">
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="NumericUpDown.loopNumber /template/ ButtonSpinner /template/ RepeatButton:not(:pointerover):not(:pressed)">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="NumericUpDown.loopNumber /template/ TextBox">
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="3,0" />
+    </Style>
     <Style Selector="Button.graphTool">
       <Setter Property="MinHeight" Value="32" />
       <Setter Property="Padding" Value="8,4" />
@@ -188,7 +202,7 @@
       <Setter Property="Padding" Value="0" />
     </Style>
     <!-- Keep the running graph readable and navigable without disabled-control dimming. -->
-    <Style Selector="nodify|NodifyEditor.inspectOnly ItemsControl.loopParameters, nodify|NodifyEditor.inspectOnly CheckBox.loopFieldToggle">
+    <Style Selector="nodify|NodifyEditor.inspectOnly ItemsControl.loopParameters, nodify|NodifyEditor.inspectOnly views|LoopFieldPicker, nodify|NodifyEditor.inspectOnly views|LoopDevicePicker, nodify|NodifyEditor.inspectOnly Grid.loopCount, nodify|NodifyEditor.inspectOnly StackPanel.loopCount">
       <Setter Property="IsEnabled" Value="False" />
     </Style>
     <Style Selector="nodify|NodifyEditor.inspectOnly TextBox">
@@ -1394,36 +1408,56 @@
                     </DataTemplate>
                   </nodify:Node.OutputConnectorTemplate>
 
-                  <StackPanel Margin="12" Spacing="8" Width="220">
-                    <CheckBox views:LoopField.Key="RepeatOnSameSlave" IsChecked="{Binding RepeatOnSameSlave}" Content="Повтор на одном устройстве" />
-                    <StackPanel IsVisible="{Binding RepeatOnSameSlave}" Spacing="6">
-                      <TextBlock Text="Число повторов / имя счётчика" />
-                      <TextBox views:LoopField.Key="RepeatCount" Text="{Binding RepeatCount}" />
-                      <TextBox views:LoopField.Key="IndexVariable" Text="{Binding IndexVariable}" />
-                      <CheckBox views:LoopField.Key="UntilSuccess" IsChecked="{Binding UntilSuccess}" Content="До первого успеха" />
-                      <TextBlock views:LoopField.For="RepeatDelayMs" Text="Пауза между повторами, мс" />
-                      <TextBox views:LoopField.Key="RepeatDelayMs" Text="{Binding RepeatDelayMs}" />
+                  <StackPanel Margin="12" Spacing="8" Width="300">
+                    <views:LoopDevicePicker views:LoopField.Key="SelectedSlaveIds" />
+                    <Grid views:LoopField.Key="RepeatCount" ColumnDefinitions="*,Auto" Classes="loopCount">
+                      <TextBlock Text="{Binding RunCountLabel}" VerticalAlignment="Center" FontWeight="SemiBold"
+                                 TextWrapping="Wrap" Margin="0,0,6,0" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                        <Button Command="{Binding DecreaseCountCommand}" IsEnabled="{Binding CanDecreaseCount}"
+                                AutomationProperties.Name="Уменьшить число выполнений" Width="30" Padding="0">
+                          <PathIcon Width="12" Height="12" Data="M0 5 H12 V7 H0 Z" />
+                        </Button>
+                        <NumericUpDown x:Name="LoopRepeatCount" Classes="loopNumber" Width="72" Value="{Binding RepeatCount, Mode=TwoWay}"
+                                       Minimum="1" Maximum="100000" ShowButtonSpinner="False" FormatString="0"
+                                       ParsingNumberStyle="Integer" AutomationProperties.Name="{Binding RunCountLabel}" />
+                        <Button Command="{Binding IncreaseCountCommand}" IsEnabled="{Binding CanIncreaseCount}"
+                                AutomationProperties.Name="Увеличить число выполнений" Width="30" Padding="0">
+                          <PathIcon Width="12" Height="12" Data="M5 0 H7 V5 H12 V7 H7 V12 H5 V7 H0 V5 H5 Z" />
+                        </Button>
+                      </StackPanel>
+                    </Grid>
+                    <StackPanel IsVisible="{Binding ShowRepeatOptions}" Spacing="6" Classes="loopCount">
+                      <Grid views:LoopField.Key="RepeatDelayMs" ColumnDefinitions="*,140">
+                        <TextBlock Text="Пауза в секундах" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <NumericUpDown Grid.Column="1" x:Name="LoopPauseSeconds" Classes="loopNumber" Value="{Binding PauseSeconds, Mode=TwoWay}"
+                                       Minimum="0" Maximum="3600" Increment="1" FormatString="0.###"
+                                       AutomationProperties.Name="Пауза между запусками в секундах" />
+                      </Grid>
+                      <CheckBox views:LoopField.Key="UntilSuccess" IsChecked="{Binding UntilSuccess}" Content="Повторять до первого успеха" />
+                      <Grid views:LoopField.Key="RetryTimeoutSeconds" IsVisible="{Binding UntilSuccess}" ColumnDefinitions="*,140">
+                        <TextBlock Text="Ждать не дольше, с" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <NumericUpDown Grid.Column="1" x:Name="LoopRetryTimeout" Classes="loopNumber" Value="{Binding TimeoutInputSeconds, Mode=TwoWay}"
+                                       Minimum="1" Maximum="86400" FormatString="0" ParsingNumberStyle="Integer" Watermark="Без лимита"
+                                       AutomationProperties.Name="Общее время на все попытки в секундах" />
+                      </Grid>
                     </StackPanel>
-                    <Grid views:LoopField.Key="FromSlaveId" ColumnDefinitions="86,*">
-                      <TextBlock Grid.Column="0" Text="С:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
-                      <TextBox Grid.Column="1" Text="{Binding FromSlaveId}" FontSize="{StaticResource FontCaption}" />
-                    </Grid>
-
-                    <Grid views:LoopField.Key="ToSlaveId" ColumnDefinitions="86,*">
-                      <TextBlock Grid.Column="0" Text="По:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
-                      <TextBox Grid.Column="1" Text="{Binding ToSlaveId}" FontSize="{StaticResource FontCaption}" />
-                    </Grid>
-
-                    <Grid views:LoopField.Key="Step" ColumnDefinitions="86,*">
-                      <TextBlock Grid.Column="0" Text="Шаг:" VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}"  TextWrapping="Wrap" Margin="0,0,8,0" />
-                      <TextBox Grid.Column="1" Text="{Binding Step}" FontSize="{StaticResource FontCaption}" />
-                    </Grid>
-
-                    <CheckBox views:LoopField.Key="StopOnError"
-                              IsChecked="{Binding StopOnError}"
-                              FontSize="{StaticResource FontCaption}" ><TextBlock Text="Стоп при ошибке" TextWrapping="Wrap" /></CheckBox>
-
-                    <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                    <Border views:LoopField.For="RepeatCount SelectedSlaveIds UntilSuccess RetryTimeoutSeconds StopOnError" Padding="10,8" CornerRadius="7"
+                            Background="{DynamicResource PrimarySoftBrush}">
+                      <TextBlock Text="{Binding RunSummary}" TextWrapping="Wrap" FontSize="13"
+                                 Foreground="{DynamicResource PrimaryTextBrush}" />
+                    </Border>
+                    <Expander Header="Дополнительно" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                      <StackPanel Spacing="6">
+                        <Grid views:LoopField.Key="IndexVariable" ColumnDefinitions="*,124" IsVisible="{Binding ShowCounter}">
+                          <TextBlock Text="Имя счётчика" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,6,0" />
+                          <TextBox Grid.Column="1" Text="{Binding IndexVariable}" />
+                        </Grid>
+                        <CheckBox views:LoopField.Key="StopOnError" IsChecked="{Binding StopOnError}"
+                                  FontSize="{StaticResource FontCaption}"><TextBlock Text="Стоп при ошибке" TextWrapping="Wrap" /></CheckBox>
+                        <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
+                      </StackPanel>
+                    </Expander>
 
                     <Button Content="Редактировать тело"
                             x:CompileBindings="False"

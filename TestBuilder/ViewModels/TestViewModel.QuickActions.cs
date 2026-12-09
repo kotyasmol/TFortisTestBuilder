@@ -149,7 +149,7 @@ public partial class TestViewModel
                 MaxRegisterAgeMs = Math.Max(10000, (RootGraph.Hardware?.PollIntervalMs ?? 1000) * 3),
                 ModbusRegisters = new ModbusRegisterCatalog(_slaveManager.GetSlavesSnapshot()),
                 ExecutionObserver = observer, SelfTestPageState = new SelfTestPageState(),
-                OperatorPrompt = async message => await PromptActionAsync(message, false, token) != null,
+                OperatorPrompt = async (message, cancellation) => await PromptActionAsync(message, false, cancellation) != null,
                 OperatorInput = (message, cancellation) => PromptActionAsync(message, true, cancellation)
             };
             var result = await new TestExecutor().ExecuteAsync(compiled.StartNode, context, token);

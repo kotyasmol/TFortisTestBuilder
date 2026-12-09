@@ -23,7 +23,7 @@ public sealed class ProfileEditHistory : IDisposable
         "FailOnTimeout", "FirmwarePath", "FixedSerialNumber", "ForceUpdate", "FromSlaveId", "IncludeAllVariables",
         "Inclusive", "InterPairDelayMs", "IntervalMs", "IsEnabled", "LabelHeight", "LabelModel", "LabelTemplate", "LabelSelection",
         "LabelWidth", "LeftVariableName", "LiveRead", "LocalIp", "LocalPort", "LocalReportsDirectory",
-        "LoopFields", "UseLegacyTimeout", "BrowserSettleDelayMs", "PortsText", "DisabledPortsText",
+        "LoopFields", "DeviceTarget", "UseLegacyTimeout", "BrowserSettleDelayMs", "PortsText", "DisabledPortsText",
         "Location", "MacPrefix", "MacVariableName", "ManualMacAddress", "ManualSerialNumber", "Max",
         "MaxPortTestTimeMs", "Message", "InputVariable", "Milliseconds", "Min", "Mode", "Name",
         "ColorSelection", "NormalizeBandwidth", "OperatorName", "OutputPrefix", "OutputVariableName", "PacketSizeBytes", "PollAction",
@@ -33,7 +33,7 @@ public sealed class ProfileEditHistory : IDisposable
         "SlaveId", "Step", "StopOnError", "TargetVersion", "TestType", "Text",
         "TimeoutMs", "ToSlaveId", "UdpPort", "Url", "UseCurrentSlaveId", "UseFixedSerialNumber",
         "UseDefaultPrinter", "UseQtProZplFormat", "ValidationRules", "Value", "VariableName", "VerifyDelayMs", "VerifyWrite",
-        "RunOnlyOnFirstRun", "VersionVariable", "WarmupMs", "RegisterArea", "BoardElements", "RepeatOnSameSlave", "RepeatCount", "IndexVariable", "UntilSuccess", "RepeatDelayMs"
+        "RunOnlyOnFirstRun", "VersionVariable", "WarmupMs", "RegisterArea", "BoardElements", "RepeatCount", "IndexVariable", "UntilSuccess", "RepeatDelayMs", "RetryTimeoutSeconds"
     };
     private readonly GraphWorkspaceViewModel _root;
     private readonly Func<bool> _canEdit;
@@ -99,7 +99,7 @@ public sealed class ProfileEditHistory : IDisposable
         state.Values[property] = value;
         if (Equals(old, value) || Manager.IsApplying || !_canEdit()) return;
         var now = DateTime.UtcNow;
-        if (property.Name != nameof(NodeViewModel.LoopFields) && _lastProperty != null &&
+        if (property.Name is not (nameof(NodeViewModel.LoopFields) or nameof(ForEachSlaveNodeViewModel.DeviceTarget)) && _lastProperty != null &&
             ReferenceEquals(_lastProperty.Target, node) && _lastProperty.Property == property &&
             now - _lastChange < TimeSpan.FromMilliseconds(750) && !Manager.CanRedo)
             _lastProperty.NewValue = value;

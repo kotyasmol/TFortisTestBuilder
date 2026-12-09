@@ -34,6 +34,7 @@ internal static class FirstRunProfileKey
             node.Remove("x"); node.Remove("y"); node.Remove("color"); node.Remove("boardElements");
             node.Remove("useCustomColor");
             node.Remove("loopFields");
+            node.Remove("singleDevice");
             node.Remove("customName");
             node.Remove("operatorName");
             if (node["body"] is JsonObject body) StripLayout(body);

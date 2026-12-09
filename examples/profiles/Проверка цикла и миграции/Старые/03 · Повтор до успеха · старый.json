@@ -1,0 +1,137 @@
+{
+  "name": "03 · Повтор до успеха · старый",
+  "configurationName": "03 · Повтор до успеха · старый",
+  "profilePurpose": "diagnostic",
+  "hardware": {
+    "StandName": "Учебный стенд",
+    "Devices": [
+      {
+        "Name": "Модуль 1",
+        "SlaveId": 1,
+        "Registers": [
+          {
+            "Address": 100,
+            "Area": "Holding",
+            "Name": "Питание",
+            "Writable": false
+          }
+        ]
+      },
+      {
+        "Name": "Модуль 3",
+        "SlaveId": 3,
+        "Registers": [
+          {
+            "Address": 100,
+            "Area": "Holding",
+            "Name": "Питание",
+            "Writable": false
+          }
+        ]
+      },
+      {
+        "Name": "Модуль 7",
+        "SlaveId": 7,
+        "Registers": [
+          {
+            "Address": 100,
+            "Area": "Holding",
+            "Name": "Питание",
+            "Writable": false
+          }
+        ]
+      },
+      {
+        "Name": "Модуль 12",
+        "SlaveId": 12,
+        "Registers": [
+          {
+            "Address": 100,
+            "Area": "Holding",
+            "Name": "Питание",
+            "Writable": false
+          }
+        ]
+      }
+    ]
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "Start (board v1)",
+      "x": 80,
+      "y": 80
+    },
+    {
+      "id": "loop",
+      "x": 320,
+      "y": 80,
+      "type": "For Slaves (repeat v1)",
+      "repeatOnSameSlave": true,
+      "repeatCount": 3,
+      "repeatDelayMs": 2000,
+      "untilSuccess": true,
+      "stopOnError": true,
+      "body": {
+        "nodes": [
+          {
+            "id": "start",
+            "type": "Body Start",
+            "x": 80,
+            "y": 80
+          },
+          {
+            "id": "check",
+            "x": 368,
+            "y": 80,
+            "type": "Get UPS Status",
+            "baseUrl": "http://127.0.0.1:18765",
+            "outputVariableName": "Demo.Status",
+            "timeoutMs": 500,
+            "failOnError": true
+          },
+          {
+            "id": "end",
+            "type": "Body End",
+            "x": 944,
+            "y": 80
+          }
+        ],
+        "connections": [
+          {
+            "sourceNodeId": "start",
+            "sourceConnector": "Выход",
+            "targetNodeId": "check",
+            "targetConnector": "In"
+          },
+          {
+            "sourceNodeId": "check",
+            "sourceConnector": "True",
+            "targetNodeId": "end",
+            "targetConnector": "Вход"
+          }
+        ]
+      }
+    },
+    {
+      "id": "end",
+      "type": "End",
+      "x": 896,
+      "y": 80
+    }
+  ],
+  "connections": [
+    {
+      "sourceNodeId": "start",
+      "sourceConnector": "Выход",
+      "targetNodeId": "loop",
+      "targetConnector": "In"
+    },
+    {
+      "sourceNodeId": "loop",
+      "sourceConnector": "True",
+      "targetNodeId": "end",
+      "targetConnector": "Вход"
+    }
+  ]
+}

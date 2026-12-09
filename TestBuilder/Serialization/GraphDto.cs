@@ -147,6 +147,9 @@ namespace TestBuilder.Serialization
         [JsonPropertyName("repeatCount")] public int? RepeatCount { get; set; }
         [JsonPropertyName("indexVariable")] public string? IndexVariable { get; set; }
         [JsonPropertyName("untilSuccess")] public bool? UntilSuccess { get; set; }
+        [JsonPropertyName("retryTimeoutSeconds")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? RetryTimeoutSeconds { get; set; }
         [JsonPropertyName("repeatDelayMs")] public int? RepeatDelayMs { get; set; }
 
         [JsonPropertyName("registerArea")] public TestBuilder.Domain.Modbus.ModbusArea? RegisterArea { get; set; }
@@ -592,6 +595,14 @@ namespace TestBuilder.Serialization
         public string? TestType { get; set; }
 
         // --- For Slaves ---
+        [JsonPropertyName("singleDevice")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? SingleDevice { get; set; }
+
+        [JsonPropertyName("selectedSlaveIds")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<byte>? SelectedSlaveIds { get; set; }
+
         [JsonPropertyName("fromSlaveId")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public byte? FromSlaveId { get; set; }

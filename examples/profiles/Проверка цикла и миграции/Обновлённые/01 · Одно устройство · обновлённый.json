@@ -1,0 +1,146 @@
+{
+  "name": "01 · Одно устройство · обновлённый",
+  "configurationName": "01 · Одно устройство · обновлённый",
+  "profilePurpose": "diagnostic",
+  "hardware": {
+    "StandName": "Учебный стенд",
+    "Devices": [
+      {
+        "Name": "Модуль 1",
+        "SlaveId": 1,
+        "Registers": [
+          {
+            "Address": 100,
+            "Area": "Holding",
+            "Name": "Питание",
+            "Writable": false
+          }
+        ]
+      },
+      {
+        "Name": "Модуль 3",
+        "SlaveId": 3,
+        "Registers": [
+          {
+            "Address": 100,
+            "Area": "Holding",
+            "Name": "Питание",
+            "Writable": false
+          }
+        ]
+      },
+      {
+        "Name": "Модуль 7",
+        "SlaveId": 7,
+        "Registers": [
+          {
+            "Address": 100,
+            "Area": "Holding",
+            "Name": "Питание",
+            "Writable": false
+          }
+        ]
+      },
+      {
+        "Name": "Модуль 12",
+        "SlaveId": 12,
+        "Registers": [
+          {
+            "Address": 100,
+            "Area": "Holding",
+            "Name": "Питание",
+            "Writable": false
+          }
+        ]
+      }
+    ]
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "Start (board v1)",
+      "x": 80,
+      "y": 80
+    },
+    {
+      "id": "loop",
+      "x": 320,
+      "y": 80,
+      "type": "For Slaves (selection v1)",
+      "stopOnError": true,
+      "body": {
+        "nodes": [
+          {
+            "id": "start",
+            "type": "Body Start",
+            "x": 80,
+            "y": 80
+          },
+          {
+            "id": "check",
+            "x": 368,
+            "y": 80,
+            "type": "Check Register Range",
+            "customName": "Питание",
+            "address": 100,
+            "slaveId": 3,
+            "useCurrentSlaveId": true,
+            "liveRead": true,
+            "min": 10,
+            "max": 10,
+            "loopFields": [
+              "Min",
+              "Max"
+            ]
+          },
+          {
+            "id": "end",
+            "type": "Body End",
+            "x": 928,
+            "y": 80
+          }
+        ],
+        "connections": [
+          {
+            "sourceNodeId": "start",
+            "sourceConnector": "Выход",
+            "targetNodeId": "check",
+            "targetConnector": "Вход"
+          },
+          {
+            "sourceNodeId": "check",
+            "sourceConnector": "True",
+            "targetNodeId": "end",
+            "targetConnector": "Вход"
+          }
+        ]
+      },
+      "selectedSlaveIds": [
+        3
+      ],
+      "singleDevice": true,
+      "repeatCount": 1,
+      "repeatDelayMs": 0
+    },
+    {
+      "id": "end",
+      "type": "End",
+      "x": 944,
+      "y": 80
+    }
+  ],
+  "connections": [
+    {
+      "sourceNodeId": "start",
+      "sourceConnector": "Выход",
+      "targetNodeId": "loop",
+      "targetConnector": "In"
+    },
+    {
+      "sourceNodeId": "loop",
+      "sourceConnector": "True",
+      "targetNodeId": "end",
+      "targetConnector": "Вход"
+    }
+  ]
+}
