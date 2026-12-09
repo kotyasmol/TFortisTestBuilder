@@ -56,6 +56,7 @@ public sealed partial class EquipmentCatalog
         using var editLock = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         var resolved = Load(folder);
         var current = resolved.Resolve(card.Id, null);
+        if (ProfileCatalogLink.Equivalent(current, card)) { publish(); return; }
         if (!ProfileCatalogLink.Equivalent(current, expected))
             throw new IOException("Карточка изменилась во время импорта. Повторите импорт и сравните данные заново.");
         if (!writeCard) { publish(); return; }

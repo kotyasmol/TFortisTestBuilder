@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -12,6 +13,7 @@ namespace TestBuilder.ViewModels;
 public partial class TestViewModel
 {
     private string? _savedProfileSnapshot;
+    private readonly List<GraphProfile> _importDrafts = new();
     private string? _savedProfileRevision;
     private bool _confirmingProfileDiscard;
     public bool CanReloadProfile => CanChooseProfile && !IsActionGraphEditor && !IsNetworkSetupBusy &&
@@ -103,7 +105,7 @@ public partial class TestViewModel
         }
     }
 
-    private bool CanManageProfile(GraphProfile? profile) => profile != null && CanEditGraph && CanChooseProfile &&
+    private bool CanManageProfile(GraphProfile? profile) => profile is { IsImportDraft: false } && CanEditGraph && CanChooseProfile &&
         !IsActionGraphEditor && !IsTraining && !IsNetworkSetupBusy && !IsLabelToolBusy && !SaveGraphCommand.IsRunning;
 
     internal Func<GraphProfile, bool, string, Func<string, string?>, Task<string?>> PromptProfileNameAsync { get; set; } =
@@ -290,11 +292,40 @@ public partial class TestViewModel
         OnPropertyChanged(nameof(ProfileSearch));
         RefreshProfiles();
         var requested = paths.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (_profileCatalog.Any(p => requested.Contains(p.FilePath) && !MatchesProductFilter(p)))
+        if (_profileCatalog.Concat(_importDrafts).Any(p => requested.Contains(p.FilePath) && !MatchesProductFilter(p)))
             ProductFilter = "Все изделия";
         foreach (var group in EngineerProfileGroups)
             if (group.Profiles.Any(p => requested.Contains(p.FilePath)))
                 group.IsExpanded = true;
         return Profiles.FirstOrDefault(p => p.FilePath.Equals(paths[0], StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task SaveImportDraftAsync(GraphProfile draft, string folder)
+    {
+        if (!draft.IsInFolder(folder))
+        {
+            StatusMessage = "Папка профилей изменилась. Импортируйте файл в выбранную папку.";
+            return;
+        }
+        string? Validate(string value)
+        {
+            var description = DescriptionFromTitle(value, DeviceName);
+            if (description.Length == 0) return "Введите название проверки.";
+            if (value.Any(char.IsControl)) return "Введите название без управляющих символов.";
+            var title = GraphProfile.ComposeName(DeviceName, description);
+            return ProfileFileStorage.FindProfileWithName(folder, title, _equipmentCatalog, SelectedImportCard) == null
+                ? null : "Профиль с таким названием уже есть. Введите другое название.";
+        }
+
+        var name = ProfileDescription;
+        if (Validate(name) != null)
+        {
+            var entered = await PromptProfileNameAsync(draft, false, name, Validate);
+            if (entered == null || !CanEditGraph || SelectedProfile != draft || folder != ProfilesFolder) return;
+            if (Validate(entered) is { } error) { StatusMessage = error; return; }
+            ProfileDescription = entered;
+        }
+        var title = GraphProfile.ComposeName(DeviceName, ProfileDescription);
+        await SaveGraphToPathAsync(ProfileFileStorage.DisplayPath(folder, title), createNew: true, importDraft: draft);
     }
 }

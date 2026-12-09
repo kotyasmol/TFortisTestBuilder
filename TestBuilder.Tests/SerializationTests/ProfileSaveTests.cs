@@ -115,12 +115,87 @@ public class ProfileSaveTests
         using var files = new ProfileFolder();
         var path = files.Write("Модель А · Полная проверка.json", OriginalJson);
         using var source = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(OriginalJson.Replace("\"milliseconds\":10", "\"milliseconds\":20")));
-        await Assert.ThrowsAsync<IOException>(() => ProfileFileStorage.ImportAsync(source, files.Path, "existing.json"));
+        var draft = await ProfileFileStorage.ImportAsync(source, files.Path, "existing.json");
+        Assert.True(draft!.IsImportDraft);
         Assert.Equal(OriginalJson, File.ReadAllText(path));
         using var invalid = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(OriginalJson.Replace("\"type\":\"Delay\"", "\"type\":\"\"")));
         await Assert.ThrowsAsync<InvalidOperationException>(() => ProfileFileStorage.ImportAsync(invalid, files.Path, "broken.json"));
         Assert.Single(Directory.GetFiles(files.Path));
     }
+
+    [Fact]
+    public async Task SameTitleImportOpensIncomingGraphAndAsksForAFreeNameOnlyOnSave()
+    {
+        using var folder = new ProfileFolder();
+        var original = folder.Write("legacy.json", OriginalJson);
+        var date = File.GetLastWriteTimeUtc(original);
+        using var bus = new ModbusService();
+        using var vm = new TestViewModel(bus, new SlaveManager(bus)) { IsOperatorView = false };
+        var incoming = """{"name":"Новая версия","deviceModel":"Модель А","configurationName":"Полная проверка","nodes":[{"id":"end","type":"End"}],"connections":[],"revisionNote":"из импорта"}""";
+        int prompts = 0;
+        vm.PromptProfileNameAsync = (draft, _, _, validate) =>
+        {
+            prompts++;
+            Assert.True(draft.IsImportDraft);
+            Assert.NotNull(validate("ПОЛНАЯ ПРОВЕРКА"));
+            Assert.Null(validate("Для испытаний"));
+            return Task.FromResult<string?>(prompts == 1 ? null : "Для испытаний");
+        };
+        await vm.ImportProfileFilesAsync(folder.Path, [("другая версия.json", () => OpenJson(incoming))]);
+        var draft = Assert.Single(vm.Profiles, p => p.IsImportDraft);
+        Assert.Same(draft, vm.SelectedProfile);
+        Assert.IsType<EndNodeViewModel>(Assert.Single(vm.Nodes));
+        Assert.Single(vm.StationProfiles);
+        Assert.Equal(0, prompts);
+        var delay = new DelayNodeViewModel { Milliseconds = 153 };
+        vm.Nodes.Add(delay);
+        await vm.SaveGraphCommand.ExecuteAsync(null);
+        Assert.Equal(1, prompts);
+        Assert.Same(draft, vm.SelectedProfile);
+        Assert.Contains(delay, vm.Nodes);
+        Assert.Single(Directory.GetFiles(folder.Path));
+        await vm.SaveGraphCommand.ExecuteAsync(null);
+        Assert.Equal(2, prompts);
+        Assert.DoesNotContain(vm.Profiles, p => p.IsImportDraft);
+        var saved = vm.SelectedProfile!;
+        Assert.Equal("Модель А · Для испытаний", saved.DisplayName);
+        Assert.Contains(saved, vm.StationProfiles);
+        using var json = JsonDocument.Parse(File.ReadAllText(saved.FilePath));
+        Assert.Equal("из импорта", json.RootElement.GetProperty("revisionNote").GetString());
+        Assert.Equal(153, json.RootElement.GetProperty("nodes")[1].GetProperty("milliseconds").GetInt32());
+        delay.Milliseconds = 157;
+        await vm.SaveGraphCommand.ExecuteAsync(null);
+        Assert.Equal(2, prompts);
+        Assert.Equal(saved.FilePath, vm.SelectedProfile!.FilePath);
+        Assert.Equal(2, Directory.GetFiles(folder.Path).Length);
+        Assert.Equal(OriginalJson, File.ReadAllText(original));
+        Assert.Equal(date, File.GetLastWriteTimeUtc(original));
+    }
+
+    [Fact]
+    public async Task BatchKeepsEachDraftSelectableAndAcceptsANameEnteredInTheEditor()
+    {
+        using var folder = new ProfileFolder();
+        folder.Write("original.json", OriginalJson);
+        using var bus = new ModbusService();
+        using var vm = new TestViewModel(bus, new SlaveManager(bus)) { IsOperatorView = false };
+        await vm.ImportProfileFilesAsync(folder.Path, [
+            ("one.json", () => OpenJson(OriginalJson.Replace(":10}", ":11}"))),
+            ("two.json", () => OpenJson(OriginalJson.Replace(":10}", ":12}")))
+        ]);
+        Assert.Equal(2, vm.Profiles.Count(p => p.IsImportDraft));
+        Assert.Equal(11, Assert.Single(vm.Nodes.OfType<DelayNodeViewModel>()).Milliseconds);
+        await vm.SelectProfileAsync(vm.Profiles.Single(p => p.ImportSourceName == "two.json"));
+        Assert.Equal(12, Assert.Single(vm.Nodes.OfType<DelayNodeViewModel>()).Milliseconds);
+        vm.ProfileDescription = "Для другого стенда";
+        await vm.SaveGraphCommand.ExecuteAsync(null);
+        Assert.Equal("Для другого стенда", vm.SelectedProfile!.ConfigurationName);
+        Assert.Single(vm.Profiles, p => p.IsImportDraft);
+        Assert.Equal(2, vm.AllProfiles.Count);
+    }
+
+    private static Task<Stream> OpenJson(string json) =>
+        Task.FromResult<Stream>(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json)));
 
     [Fact]
     public async Task ImportUsesProfileDisplayNameInsteadOfSourceFilename()

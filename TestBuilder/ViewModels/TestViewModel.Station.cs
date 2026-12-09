@@ -89,7 +89,7 @@ public partial class TestViewModel
     public string StationProfileName => SelectedProfile?.DisplayName ?? "Выберите программу";
     public string StationConfigurationCaption => SelectedProfile?.DeviceModel != null
         ? SelectedProfile.ConfigurationName + " · этапы теста" : "Этапы теста";
-    public bool HasStationProfile => SelectedProfile != null && _profileLoadError.Length == 0;
+    public bool HasStationProfile => SelectedProfile is { IsImportDraft: false } && _profileLoadError.Length == 0;
     public bool HasConnectionProfile => _currentProfilePath != null && _profileLoadError.Length == 0 && RootGraph.Hardware != null;
     public string ConnectionRequirements => _currentProfilePath == null ? "Подключитесь к стенду, затем выберите профиль." :
         RootGraph.Hardware == null ? "Оборудование профиля не задано." :

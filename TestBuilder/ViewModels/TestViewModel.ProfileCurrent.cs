@@ -12,7 +12,7 @@ public partial class TestViewModel
     private readonly ProfileCurrentStore _profileCurrentStore;
     private HashSet<string> _currentProfileMarks = new(ProfileCurrentStore.PathComparer);
 
-    private bool CanToggleProfileCurrent(GraphProfile? profile) => profile != null && !IsTraining && !IsActionGraphEditor;
+    private bool CanToggleProfileCurrent(GraphProfile? profile) => profile is { IsImportDraft: false } && !IsTraining && !IsActionGraphEditor;
 
     [RelayCommand(CanExecute = nameof(CanToggleProfileCurrent))]
     private async Task ToggleProfileCurrent(GraphProfile? profile)

@@ -46,8 +46,9 @@
                            Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemTemplate>
                       <DataTemplate x:DataType="services:GraphProfile">
-                        <StackPanel Spacing="5" ToolTip.Tip="{Binding FilePath}">
+                        <StackPanel Spacing="5" ToolTip.Tip="{Binding SourceTooltip}">
                           <TextBlock Text="{Binding DisplayName}" TextWrapping="Wrap" FontSize="{StaticResource FontBody}" />
+                          <TextBlock IsVisible="{Binding IsImportDraft}" Text="{Binding ImportDraftCaption}" TextWrapping="Wrap" />
                           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
                             <WrapPanel Margin="0,0,6,0">
                               <Border Classes="profileLatestBadge" IsVisible="{Binding IsLatest}" ToolTip.Tip="Самый свежий профиль изделия по дате изменения">

@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace TestBuilder.Services
@@ -11,6 +12,12 @@ namespace TestBuilder.Services
     public class GraphProfile : ObservableObject
     {
         public string FilePath { get; }
+        internal ProfileCatalogImport? PendingImport { get; set; }
+        internal string? ImportSourceName { get; set; }
+        public bool IsImportDraft => PendingImport != null;
+        public string ImportDraftCaption => $"Черновик · {ImportSourceName}";
+        public string SourceTooltip => ImportSourceName ?? FilePath;
+        internal bool IsInFolder(string folder) => Path.GetRelativePath(folder, FilePath) == Path.GetFileName(FilePath);
         public string Name { get; }
         public string ProductKind { get; }
         public string? DeviceModel { get; }
@@ -54,6 +61,9 @@ namespace TestBuilder.Services
         public string ModelGroupKey => DeviceModelId != null ? "id:" + DeviceModelId.ToUpperInvariant() : "name:" + EquipmentCatalog.Normalize(ModelGroup);
         public string StationName => DisplayName;
         public string DisplayName => ComposeName(DeviceModel, ConfigurationName);
+
+        internal EquipmentModel? ResolveModel(EquipmentCatalog catalog, string? sourceName = null) =>
+            catalog.Resolve(DeviceModelId, DeviceModel, Name + " " + Path.GetFileNameWithoutExtension(sourceName ?? FilePath));
 
         public static string ComposeName(string? model, string? description)
         {

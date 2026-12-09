@@ -268,7 +268,7 @@ public class ProfileCatalogTransferTests : IDisposable
     }
 
     [Fact]
-    public async Task MismatchedIdMissingCardAndCollisionAreRejectedBeforeCatalogChanges()
+    public async Task InvalidProfilesAndUnsavedImportDraftsLeaveCatalogUntouched()
     {
         using var files = new ProfileCopyTests.ProfileFolder();
         var wrong = JsonNode.Parse(Json())!; wrong["deviceModelId"] = "different-id";
@@ -278,9 +278,31 @@ public class ProfileCatalogTransferTests : IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() => ProfileFileStorage.ImportAsync(b, files.Path, "profile.json"));
         File.WriteAllText(ProfileFileStorage.DisplayPath(files.Path, Card.Name + " · Проверка"), "original");
         await using var c = Stream(Json());
-        await Assert.ThrowsAsync<IOException>(() => ProfileFileStorage.ImportAsync(c, files.Path, "profile.json"));
+        var draft = await ProfileFileStorage.ImportAsync(c, files.Path, "profile.json");
+        Assert.True(draft!.IsImportDraft);
         Assert.False(File.Exists(EquipmentCatalog.LocalPath(files.Path)));
         Assert.Equal("original", File.ReadAllText(ProfilePath(files.Path)));
+    }
+
+    [Fact]
+    public async Task ImportDraftUsesChosenCardAndPublishesItOnlyWithRenamedGraph()
+    {
+        using var files = new ProfileCopyTests.ProfileFolder();
+        var local = Card with { LabelCode = 78 };
+        EquipmentCatalog.SaveModel(files.Path, local, createNew: true);
+        var original = files.Write("legacy.json", Json(local));
+        using var bus = new ModbusService();
+        using var vm = new TestViewModel(bus, new SlaveManager(bus)) { IsOperatorView = false };
+        vm.ResolveCatalogImportAsync = _ => Task.FromResult(CatalogImportChoice.Profile);
+        await vm.ImportProfileFilesAsync(files.Path, [("incoming.json", () => Task.FromResult<System.IO.Stream>(Stream(Json())))]);
+        Assert.True(vm.SelectedProfile!.IsImportDraft);
+        Assert.Equal(Card.LabelCode, vm.SelectedEquipmentModel!.LabelCode);
+        Assert.Equal(local.LabelCode, Resolve(files.Path).LabelCode);
+        vm.ProfileDescription = "Другая проверка";
+        await vm.SaveGraphCommand.ExecuteAsync(null);
+        Assert.False(vm.SelectedProfile!.IsImportDraft, vm.StatusMessage);
+        Assert.Equal(Card.LabelCode, Resolve(files.Path).LabelCode);
+        Assert.Equal(Json(local), File.ReadAllText(original));
     }
 
     [Fact]

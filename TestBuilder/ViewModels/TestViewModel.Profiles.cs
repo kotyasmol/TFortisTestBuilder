@@ -189,7 +189,7 @@ public partial class TestViewModel
         if (!RootGraph.UseCatalogSerials)
             return (null, _equipmentCatalog.Resolve(RootGraph.DeviceModelId, RootGraph.DeviceModel));
         // Read once at the start. All nodes, including failure cleanup, use the same model.
-        var model = ProfileCatalogLink.Resolve(EquipmentCatalog.Load(ProfilesFolder), RootGraph.CatalogModel,
+        var model = SelectedImportCard ?? ProfileCatalogLink.Resolve(EquipmentCatalog.Load(ProfilesFolder), RootGraph.CatalogModel,
             RootGraph.DeviceModelId, RootGraph.DeviceModel);
         if (model == null)
             throw new InvalidOperationException("Выберите изделие из справочника над графом.");
@@ -243,9 +243,11 @@ public partial class TestViewModel
     internal EquipmentCatalog CurrentEquipmentCatalog => _equipmentCatalog;
     internal void ReloadCatalogForViewing() => LoadEquipmentCatalog(ProfilesFolder);
     public bool HasCatalogStatus => !string.IsNullOrWhiteSpace(CatalogStatus);
+    private EquipmentModel? SelectedImportCard => SelectedProfile?.PendingImport?.Card is { } card &&
+        string.Equals(card.Id, RootGraph.DeviceModelId, StringComparison.OrdinalIgnoreCase) ? card : null;
     public EquipmentModel? SelectedEquipmentModel
     {
-        get => ProfileCatalogLink.Resolve(_equipmentCatalog, RootGraph.CatalogModel, RootGraph.DeviceModelId, RootGraph.DeviceModel);
+        get => SelectedImportCard ?? ProfileCatalogLink.Resolve(_equipmentCatalog, RootGraph.CatalogModel, RootGraph.DeviceModelId, RootGraph.DeviceModel);
         set
         {
             if (!CanEditGraph || value == null || !EquipmentModels.Contains(value) ||
@@ -307,6 +309,8 @@ public partial class TestViewModel
         }
         catch (Exception ex) { SetCatalogStatus("Каталог изделий недоступен: " + ex.Message); }
         SynchronizeStationItems(EquipmentModels, _equipmentCatalog.Models
+            .Select(model => SelectedProfile?.PendingImport?.Card is { } pending &&
+                model.Id.Equals(pending.Id, StringComparison.OrdinalIgnoreCase) ? pending : model)
             .OrderBy(m => EquipmentCatalog.SortKey(m.Name), StringComparer.Ordinal).ToArray());
         NotifyDeviceNameChanged();
         EquipmentCatalogChanged?.Invoke();
@@ -319,7 +323,7 @@ public partial class TestViewModel
     private void RefreshProfileCatalogStatus()
     {
         if (CatalogStatus.Length > 0 && CatalogStatus != CatalogCardDifference) return;
-        var active = _equipmentCatalog.Resolve(RootGraph.DeviceModelId, RootGraph.DeviceModel);
+        var active = SelectedImportCard ?? _equipmentCatalog.Resolve(RootGraph.DeviceModelId, RootGraph.DeviceModel);
         SetCatalogStatus(RootGraph.CatalogModel is { } backup && active != null && !ProfileCatalogLink.Equivalent(active, backup)
             ? CatalogCardDifference : "");
     }
@@ -367,7 +371,8 @@ public partial class TestViewModel
     }
     private void RefreshSelectedEquipmentModel()
     {
-        var known = _equipmentCatalog.Resolve(RootGraph.DeviceModelId, RootGraph.DeviceModel, CurrentProfileName + " " + System.IO.Path.GetFileNameWithoutExtension(_currentProfilePath));
+        var known = SelectedImportCard ?? _equipmentCatalog.Resolve(RootGraph.DeviceModelId, RootGraph.DeviceModel,
+            CurrentProfileName + " " + Path.GetFileNameWithoutExtension(SelectedProfile?.ImportSourceName ?? _currentProfilePath));
         if (known != null) { RootGraph.DeviceModelId = known.Id; RootGraph.DeviceModel = known.Name; }
         NotifyDeviceNameChanged();
     }

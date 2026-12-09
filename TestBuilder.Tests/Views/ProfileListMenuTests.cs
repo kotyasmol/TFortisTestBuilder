@@ -153,6 +153,60 @@ public class ProfileListMenuTests
     }
 
     [Fact]
+    public async Task ImportedLegacyGraphShowsDraftRowAndCanBeMigratedBeforeNaming()
+    {
+        using var session = HeadlessUnitTestSession.StartNew(typeof(GraphEditorViewTests));
+        await session.Dispatch<bool>(async () =>
+        {
+            using var folder = new ProfileCopyTests.ProfileFolder();
+            var oldFile = Support.TestProfilePaths.Find(Path.Combine("Проверка цикла и миграции", "Старые",
+                "01 · Одно устройство · старый.json"));
+            var display = GraphSerializer.ReadProfile(oldFile).DisplayName;
+            var existing = folder.Write(Path.GetFileName(ProfileFileStorage.DisplayPath(folder.Path, display)), ProfileCopyTests.SimpleJson);
+            using var bus = new ModbusService();
+            using var vm = new TestViewModel(bus, new SlaveManager(bus)) { IsOperatorView = false };
+            var list = new ProfileListView { DataContext = vm };
+            var window = new Window { Width = 700, Height = 620, Content = list };
+            ProfileNameView? dialog = null;
+            vm.PromptProfileNameAsync = (profile, copy, name, validate) =>
+            {
+                dialog = new ProfileNameView(profile, copy, name, validate);
+                return dialog.ShowAsync<string?>(window);
+            };
+            try
+            {
+                window.Show();
+                await vm.ImportProfileFilesAsync(folder.Path, [("old.json", () => Task.FromResult<Stream>(File.OpenRead(oldFile)))]);
+                Layout(window);
+                Assert.Null(dialog);
+                Assert.Contains(list.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Черновик · old.json" && t.IsEffectivelyVisible);
+                Assert.Contains(list.GetVisualDescendants().OfType<ListBoxItem>(), r => r.IsSelected && r.DataContext == vm.SelectedProfile);
+                var loop = Assert.Single(vm.Nodes.OfType<ForEachSlaveNodeViewModel>());
+                vm.OpenCompositeNodeBodyCommand.Execute(loop);
+                vm.MigrateLegacyNodeCommand.Execute(Assert.Single(loop.BodyGraph.Nodes.OfType<LegacyNodeViewModel>()));
+                Assert.False(loop.HasMigrationInBody);
+                var saving = vm.SaveGraphCommand.ExecuteAsync(null);
+                var page = Assert.IsType<ProfileNameView>(dialog);
+                Layout(page);
+                var save = page.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Сохранить"));
+                Click(page, save);
+                Assert.True(page.IsVisible);
+                var input = Assert.Single(page.GetVisualDescendants().OfType<TextBox>());
+                input.Text = "После миграции";
+                Layout(page);
+                Click(page, save);
+                await saving.WaitAsync(TimeSpan.FromSeconds(10));
+                await vm.SelectProfileAsync(vm.SelectedProfile, reload: true);
+                Assert.False(Assert.Single(vm.Nodes.OfType<ForEachSlaveNodeViewModel>()).HasMigrationInBody);
+                Assert.Equal("После миграции", vm.ProfileDescription);
+                Assert.Equal(ProfileCopyTests.SimpleJson, File.ReadAllText(existing));
+            }
+            finally { dialog?.Close(); window.Close(); }
+            return true;
+        }, CancellationToken.None);
+    }
+
+    [Fact]
     public async Task RightClickTargetsUnselectedProfile_CopyDialogValidatesAndCreatesEditableCopy()
     {
         using var session = HeadlessUnitTestSession.StartNew(typeof(GraphEditorViewTests));

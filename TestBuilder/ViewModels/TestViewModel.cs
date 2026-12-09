@@ -273,10 +273,10 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
             UpdateStationProfileSelection();
             if (profile != null)
             {
-                LoadProfile(profile.FilePath);
+                LoadProfile(profile);
                 if (_profileLoadError.Length == 0)
                 {
-                    if (reconnect)
+                    if (reconnect && !profile.IsImportDraft)
                         await EnsureConnectedProfileAsync();
                     else StatusMessage = GraphConnectionRequirements.RequiresStandConnection(RootGraph)
                         ? "Профиль выбран. Подключите стенд." : "Профиль выбран.";
@@ -1923,7 +1923,7 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
                 foreach (var file in ReadProfileCatalogFiles(folder))
                 {
                     var info = ReadCatalogProfile(file);
-                    var model = _equipmentCatalog.Resolve(info.DeviceModelId, info.DeviceModel, info.Name + " " + Path.GetFileNameWithoutExtension(file));
+                    var model = info.ResolveModel(_equipmentCatalog);
                     var modelId = model?.Id ?? info.DeviceModelId;
                     var modelName = model?.Name ?? info.DeviceModel;
                     var profile = previous.TryGetValue(file, out var old) && old.Name == info.Name &&
@@ -1935,6 +1935,9 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
                             { HasReadableMetadata = info.HasReadableMetadata };
                     profile.RefreshUpdatedAt(info.UpdatedAt);
                     _profileCatalog.Add(profile);
+                }
+                foreach (var profile in _profileCatalog.Concat(_importDrafts.Where(p => p.IsInFolder(folder))))
+                {
                     if (MatchesProductFilter(profile) && (string.IsNullOrWhiteSpace(ProfileSearch) ||
                         EquipmentCatalog.Matches(profile.DisplayName, ProfileSearch) ||
                         EquipmentCatalog.Matches(profile.Name, ProfileSearch) ||
@@ -1975,15 +1978,17 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
         CurrentGraphOpened?.Invoke();
     }
 
-    private void LoadProfile(string filePath)
+    private void LoadProfile(GraphProfile profile)
     {
+        var filePath = profile.FilePath;
         if (!IsAllowedProfilePath(filePath)) { StatusMessage = "Учебный профиль должен находиться в папке обучения."; return; }
         ResetPartialRun();
         _profileLoadError = string.Empty;
         ResetProfilePreparation();
         try
         {
-            var (json, revision) = ProfileFileStorage.Read(filePath);
+            var (json, revision) = profile.PendingImport is { } draft
+                ? (draft.Json, null) : ProfileFileStorage.Read(filePath);
             var name = GraphSerializer.Deserialize(json, this);
 
             ResetToRootGraph();
@@ -1991,10 +1996,11 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
             ResetConnectorsStateRecursive(RootGraph);
             _history.Clear();
 
-            _currentProfilePath = filePath;
+            _currentProfilePath = profile.IsImportDraft ? null : filePath;
             _savedProfileName = name.Trim();
             _savedProfileRevision = revision;
             RefreshSelectedEquipmentModel();
+            if (profile.IsImportDraft) SetProfileIdentity(profile.DisplayName, profile.ConfigurationName);
             OnPropertyChanged(nameof(CurrentProfileName));
 
             _savedProfileSnapshot = GraphSerializer.Serialize(this, CurrentProfileName);
@@ -2085,9 +2091,18 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
             try
             {
                 await using var source = await file.OpenRead();
-                var path = await ProfileFileStorage.ImportAsync(source, folder, file.Name, ResolveCatalogImportAsync,
+                var profile = await ProfileFileStorage.ImportAsync(source, folder, file.Name, ResolveCatalogImportAsync,
                     () => CanEditGraph && folder == ProfilesFolder && !IsTraining);
-                if (path != null) paths.Add(path);
+                if (profile == null) continue;
+                if (profile.IsImportDraft)
+                {
+                    var existing = _importDrafts.FirstOrDefault(p => p.IsInFolder(folder) &&
+                        p.ImportSourceName == profile.ImportSourceName && p.PendingImport!.Json == profile.PendingImport!.Json &&
+                        ProfileCatalogLink.Equivalent(p.PendingImport.Expected, profile.PendingImport.Expected));
+                    if (existing == null) _importDrafts.Add(profile);
+                    else profile = existing;
+                }
+                paths.Add(profile.FilePath);
             }
             catch (Exception ex)
             {
@@ -2104,7 +2119,9 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
             {
                 await SelectProfileAsync(first);
                 if (SelectedProfile == first && _profileLoadError.Length == 0)
-                    StatusMessage = $"Открыт профиль «{first.DisplayName}».";
+                    StatusMessage = first.IsImportDraft
+                        ? $"Открыт черновик «{first.DisplayName}». При сохранении укажите свободное название."
+                        : $"Открыт профиль «{first.DisplayName}».";
             }
         }
         if (errors.Count > 0)
@@ -2114,7 +2131,6 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
     private async Task SaveGraphAsync()
     {
         if (IsActionGraphEditor || !CanEditGraph) return;
-        if (string.IsNullOrWhiteSpace(CurrentProfileName)) { StatusMessage = "Введите название профиля."; return; }
         var folder = ProfilesFolder;
 
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
@@ -2123,6 +2139,13 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
             return;
         }
 
+        if (SelectedProfile is { IsImportDraft: true } draft)
+        {
+            try { await SaveImportDraftAsync(draft, folder); }
+            catch (Exception ex) { StatusMessage = $"Ошибка сохранения: {ex.Message}"; }
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(CurrentProfileName)) { StatusMessage = "Введите название профиля."; return; }
         if (!string.IsNullOrWhiteSpace(_currentProfilePath))
         {
             if (string.Equals(CurrentProfileName.Trim(), _savedProfileName, StringComparison.Ordinal))
@@ -2147,7 +2170,8 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
         catch (Exception ex) { StatusMessage = $"Ошибка сохранения: {ex.Message}"; }
     }
 
-    internal async Task SaveGraphToPathAsync(string filePath, bool createNew = false, bool renameConfiguration = false, bool alignFileName = false)
+    internal async Task SaveGraphToPathAsync(string filePath, bool createNew = false, bool renameConfiguration = false,
+        bool alignFileName = false, GraphProfile? importDraft = null)
     {
         if (!CheckEditorInputs()) return;
         if (!IsAllowedProfilePath(filePath)) { StatusMessage = "Учебные профили сохраняются только в папке обучения."; return; }
@@ -2156,7 +2180,7 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
         {
             LoadEquipmentCatalog(folder: ProfilesFolder);
             RefreshSelectedEquipmentModel();
-            var profileName = CurrentProfileName.Trim();
+            var profileName = importDraft == null ? CurrentProfileName.Trim() : GraphProfile.ComposeName(DeviceName, ProfileDescription);
             var currentFile = !createNew && string.Equals(_currentProfilePath, filePath, StringComparison.Ordinal);
             var expectedRevision = currentFile ? _savedProfileRevision : null;
             var destination = alignFileName
@@ -2171,13 +2195,24 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
                 return;
             }
             var updatedAt = DateTimeOffset.UtcNow;
-            var configurationName = renameConfiguration ? ProfileDescription : RootGraph.ConfigurationName;
+            var configurationName = renameConfiguration || importDraft != null ? ProfileDescription : RootGraph.ConfigurationName;
             var catalogCard = SelectedEquipmentModel;
             var json = GraphSerializer.Serialize(this, profileName, updatedAt, configurationName);
 
-            var revision = moving
-                ? await ProfileFileStorage.RenameAsync(filePath, destination, json, expectedRevision ?? ProfileFileStorage.Read(filePath).Revision)
-                : await ProfileFileStorage.WriteAsync(filePath, json, createNew, expectedRevision);
+            string revision;
+            if (importDraft != null)
+            {
+                var folder = Path.GetDirectoryName(importDraft.FilePath)!;
+                var plan = importDraft.PendingImport!;
+                filePath = ProfileFileStorage.DisplayPath(folder, profileName);
+                revision = await ProfileFileStorage.SaveImportedProfileAsync(folder, profileName, json,
+                    string.Equals(plan.Card?.Id, RootGraph.DeviceModelId, StringComparison.OrdinalIgnoreCase) ? plan : null);
+                _importDrafts.Remove(importDraft);
+            }
+            else
+                revision = moving
+                    ? await ProfileFileStorage.RenameAsync(filePath, destination, json, expectedRevision ?? ProfileFileStorage.Read(filePath).Revision)
+                    : await ProfileFileStorage.WriteAsync(filePath, json, createNew, expectedRevision);
             var markWarning = moving && !createNew ? await MoveCurrentProfileMarkAsync(filePath, destination) : "";
             if (moving && !IsTraining)
                 _reportVariableHistory.Remember(destination, _reportVariableHistory.Read(filePath));
@@ -2201,8 +2236,12 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
 
             StatusMessage = (createNew && renameConfiguration ? $"Создана копия профиля: {profileName}" : $"Профиль сохранён: {profileName}") + markWarning;
 
-            if (createNew) { _profileSearch = string.Empty; OnPropertyChanged(nameof(ProfileSearch)); }
-            RefreshProfiles();
+            if (importDraft != null) RevealProfileFiles(filePath);
+            else
+            {
+                if (createNew) { _profileSearch = string.Empty; OnPropertyChanged(nameof(ProfileSearch)); }
+                RefreshProfiles();
+            }
             SelectProfileByPath(filePath);
             _savedProfileSnapshot = json;
             InvalidateChangedProfilePreparation();

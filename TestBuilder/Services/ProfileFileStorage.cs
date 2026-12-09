@@ -92,7 +92,12 @@ internal static class ProfileFileStorage
     public static async Task<string> WriteAsync(string path, string json, bool createNew, string? expectedRevision = null)
     {
         var bytes = Encoding.UTF8.GetBytes(json);
-        await PublishAsync(path, createNew, temporaryPath => File.WriteAllBytesAsync(temporaryPath, bytes), expectedRevision);
+        await PublishAsync(path, temporary => File.WriteAllBytesAsync(temporary, bytes), temporary =>
+        {
+            if (expectedRevision != null) CheckRevision(path, expectedRevision);
+            if (createNew) EnsureNameAvailable(path);
+            File.Move(temporary, path, overwrite: !createNew);
+        });
         return Convert.ToHexString(SHA256.HashData(bytes));
     }
 
@@ -127,7 +132,7 @@ internal static class ProfileFileStorage
         finally { DeleteTemporary(temporary); }
     }
 
-    public static async Task<string?> ImportAsync(Stream source, string folder, string name,
+    public static async Task<GraphProfile?> ImportAsync(Stream source, string folder, string name,
         Func<CatalogImportConflict, Task<CatalogImportChoice>>? resolveCatalog = null, Func<bool>? canPublish = null)
     {
         if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(new[] { '/', '\\' }) >= 0 ||
@@ -145,27 +150,67 @@ internal static class ProfileFileStorage
             await File.WriteAllTextAsync(temporary, plan.Json);
             GraphSerializer.ValidateProfile(plan.Json);
             var profile = GraphSerializer.ReadProfile(temporary);
-            var destinationPath = DisplayPath(folder, profile.DisplayName);
             lock (PublishLock)
             {
                 if (canPublish != null && !canPublish()) throw new IOException("Импорт отменён: состояние программы изменилось. Остановите проверку и повторите импорт.");
-                var existing = FindExistingPath(destinationPath);
+                var catalog = EquipmentCatalog.Load(folder);
+                var model = plan.Card ?? profile.ResolveModel(catalog, name);
+                if (model != null)
+                    profile = new GraphProfile(temporary, profile.Name, model.Name, profile.ConfigurationName, model.Id,
+                        profile.ProductKind, profile.UpdatedAt, profile.IsDiagnostic);
+                var destinationPath = DisplayPath(folder, profile.DisplayName);
+                var existing = FindProfileWithName(folder, profile.DisplayName, catalog, plan.Card);
                 if (existing != null)
                 {
-                    if (!File.Exists(existing) || File.ReadAllText(existing) != plan.Json)
-                        throw new IOException($"Файл «{Path.GetFileName(existing)}» уже существует и отличается от выбранного. Для импорта второй версии переименуйте существующий профиль.");
+                    var saved = File.Exists(existing) ? File.ReadAllText(existing) : null;
+                    if (saved != plan.Json && saved != json)
+                    {
+                        profile.PendingImport = plan;
+                        profile.ImportSourceName = name;
+                        return profile;
+                    }
                     // Keep the original file and its timestamp when importing it again.
                     plan.Publish(folder, () => { });
-                    return existing;
+                    return GraphSerializer.ReadProfile(existing);
                 }
                 plan.Publish(folder, () => File.Move(temporary, destinationPath, overwrite: false));
-                return destinationPath;
+                return GraphSerializer.ReadProfile(destinationPath);
             }
         }
         finally { DeleteTemporary(temporary); }
     }
 
-    private static async Task PublishAsync(string path, bool createNew, Func<string, Task> prepare, string? expectedRevision = null)
+    internal static string? FindProfileWithName(string folder, string displayName, EquipmentCatalog catalog, EquipmentModel? importCard)
+    {
+        if (FindExistingPath(DisplayPath(folder, displayName)) is { } existing) return existing;
+        foreach (var file in Directory.EnumerateFiles(folder))
+        {
+            if (!string.Equals(Path.GetExtension(file), ".json", StringComparison.OrdinalIgnoreCase)) continue;
+            var profile = GraphSerializer.ReadProfile(file);
+            var model = profile.ResolveModel(catalog);
+            var sameCard = importCard != null && string.Equals(importCard.Id, model?.Id ?? profile.DeviceModelId, StringComparison.OrdinalIgnoreCase);
+            var name = GraphProfile.ComposeName(sameCard ? importCard!.Name : model?.Name ?? profile.DeviceModel, profile.ConfigurationName);
+            if (name.Equals(displayName, StringComparison.OrdinalIgnoreCase)) return file;
+        }
+        return null;
+    }
+
+    internal static async Task<string> SaveImportedProfileAsync(string folder, string displayName, string json, ProfileCatalogImport? plan)
+    {
+        var path = DisplayPath(folder, displayName);
+        var bytes = Encoding.UTF8.GetBytes(json);
+        await PublishAsync(path, temporary => File.WriteAllBytesAsync(temporary, bytes), temporary =>
+        {
+            if (FindProfileWithName(folder, displayName, EquipmentCatalog.Load(folder), plan?.Card) != null)
+                throw new IOException("Профиль с таким названием уже есть. Введите другое название.");
+            void Save() => File.Move(temporary, path, overwrite: false);
+            if (plan == null) Save();
+            else plan.Publish(folder, Save);
+        });
+        return Convert.ToHexString(SHA256.HashData(bytes));
+    }
+
+    private static async Task PublishAsync(string path, Func<string, Task> prepare, Action<string> publish)
     {
         var fullPath = Path.GetFullPath(path);
         var temporaryPath = Path.Combine(Path.GetDirectoryName(fullPath)!, $".profile-{Guid.NewGuid():N}.tmp");
@@ -175,9 +220,7 @@ internal static class ProfileFileStorage
             // Publish only a complete file. A collision must never replace another profile.
             lock (PublishLock)
             {
-                if (expectedRevision != null) CheckRevision(fullPath, expectedRevision);
-                if (createNew) EnsureNameAvailable(fullPath);
-                File.Move(temporaryPath, fullPath, overwrite: !createNew);
+                publish(temporaryPath);
             }
         }
         finally { DeleteTemporary(temporaryPath); }
