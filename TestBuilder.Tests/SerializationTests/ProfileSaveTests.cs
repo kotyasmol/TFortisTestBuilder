@@ -114,7 +114,7 @@ public class ProfileSaveTests
     {
         using var files = new ProfileFolder();
         var path = files.Write("Модель А · Полная проверка.json", OriginalJson);
-        using var source = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(OriginalJson));
+        using var source = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(OriginalJson.Replace("\"milliseconds\":10", "\"milliseconds\":20")));
         await Assert.ThrowsAsync<IOException>(() => ProfileFileStorage.ImportAsync(source, files.Path, "existing.json"));
         Assert.Equal(OriginalJson, File.ReadAllText(path));
         using var invalid = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(OriginalJson.Replace("\"type\":\"Delay\"", "\"type\":\"\"")));
@@ -306,6 +306,64 @@ public class ProfileSaveTests
         Assert.Equal(DateTimeOffset.Parse("2025-01-02T03:04:05Z"), json.RootElement.GetProperty("updatedAt").GetDateTimeOffset());
         vm.NewProfileCommand.Execute(null);
         Assert.Null(vm.RootGraph.UpdatedAt);
+    }
+
+    [Theory]
+    [InlineData("01 · Одно устройство · старый", true)]
+    [InlineData("02 · Несколько устройств · старый", false)]
+    [InlineData("03 · Повтор до успеха · старый", true)]
+    public async Task ImportedLoopExamplesOpenInTheEngineerEditor(string name, bool needsMigration)
+    {
+        using var folder = new ProfileFolder();
+        using var bus = new ModbusService();
+        using var vm = new TestViewModel(bus, new SlaveManager(bus)) { IsOperatorView = false };
+        var file = Support.TestProfilePaths.Find(Path.Combine("Проверка цикла и миграции", "Старые", name + ".json"));
+        var files = new[] { (Path.GetFileName(file), (Func<Task<Stream>>)(() => Task.FromResult<Stream>(File.OpenRead(file)))) };
+        vm.IsProfilesCollapsed = true;
+        vm.ProductFilter = "Платы";
+        vm.ProfileSearch = "другой профиль";
+        await vm.ImportProfileFilesAsync(folder.Path, files);
+        var profile = Assert.Single(vm.Profiles);
+        Assert.Same(profile, vm.SelectedProfile);
+        Assert.False(vm.IsProfilesCollapsed);
+        var timestamp = File.GetLastWriteTimeUtc(profile.FilePath);
+        await vm.ImportProfileFilesAsync(folder.Path, files);
+        Assert.Equal(timestamp, File.GetLastWriteTimeUtc(profile.FilePath));
+        Assert.Single(Directory.GetFiles(folder.Path, "*.json"));
+        Assert.Contains("Открыт профиль", vm.StatusMessage);
+        Assert.Equal(name, vm.CurrentProfileName);
+        Assert.Equal(needsMigration, Assert.Single(vm.Nodes.OfType<ForEachSlaveNodeViewModel>()).HasMigrationInBody);
+        Assert.True(vm.CanReloadProfile, vm.StatusMessage);
+        Assert.Contains(profile, Assert.Single(vm.EngineerProfileGroups).VisibleProfiles);
+    }
+
+    [Fact]
+    public async Task BatchImportRevealsValidProfilesAndKeepsCurrentEditsIfSwitchIsDeclined()
+    {
+        using var folder = new ProfileFolder();
+        using var bus = new ModbusService();
+        using var vm = new TestViewModel(bus, new SlaveManager(bus)) { IsOperatorView = false };
+        var current = folder.Write("Текущий.json", OriginalJson);
+        await vm.SelectProfileAsync(GraphSerializer.ReadProfile(current));
+        var delay = Assert.Single(vm.Nodes.OfType<DelayNodeViewModel>());
+        delay.Milliseconds = 75;
+        var prompted = false;
+        vm.ConfirmDiscardProfileAsync = () => { prompted = true; return Task.FromResult(false); };
+
+        Task<Stream> Open(string json) => Task.FromResult<Stream>(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json)));
+        await vm.ImportProfileFilesAsync(folder.Path, [
+            ("bad.json", () => Open("{")),
+            ("one.json", () => Open(OriginalJson.Replace("Модель А", "Модель Б"))),
+            ("two.json", () => Open(OriginalJson.Replace("Модель А", "Модель В")))
+        ]);
+
+        Assert.True(prompted);
+        Assert.Equal(current, vm.SelectedProfile!.FilePath);
+        Assert.Equal(75, delay.Milliseconds);
+        Assert.Contains("bad.json", vm.StatusMessage);
+        Assert.Equal(3, Directory.GetFiles(folder.Path, "*.json").Length);
+        Assert.All(vm.EngineerProfileGroups.Where(g => g.Name is "Модель Б" or "Модель В"),
+            group => Assert.Single(group.VisibleProfiles));
     }
 
     private sealed class ProfileFolder : IDisposable

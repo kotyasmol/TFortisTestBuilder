@@ -2067,21 +2067,23 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
             }
         });
 
-        if (files.Count == 0)
-            return;
+        await ImportProfileFilesAsync(folder, files.Select(file =>
+            (file.Name, (Func<Task<Stream>>)file.OpenReadAsync)));
+    }
 
+    internal async Task ImportProfileFilesAsync(string folder, IEnumerable<(string Name, Func<Task<Stream>> OpenRead)> files)
+    {
         if (!CanEditGraph || folder != ProfilesFolder || IsTraining) return;
-
-        int imported = 0;
+        var paths = new List<string>();
         var errors = new List<string>();
-
         foreach (var file in files)
         {
             try
             {
-                await using var source = await file.OpenReadAsync();
-                if (await ProfileFileStorage.ImportAsync(source, folder, file.Name, ResolveCatalogImportAsync,
-                    () => CanEditGraph && folder == ProfilesFolder && !IsTraining)) imported++;
+                await using var source = await file.OpenRead();
+                var path = await ProfileFileStorage.ImportAsync(source, folder, file.Name, ResolveCatalogImportAsync,
+                    () => CanEditGraph && folder == ProfilesFolder && !IsTraining);
+                if (path != null) paths.Add(path);
             }
             catch (Exception ex)
             {
@@ -2089,22 +2091,20 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
             }
         }
 
-        RefreshProfiles();
-
-        if (errors.Count == 0)
+        if (!CanEditGraph || folder != ProfilesFolder || IsTraining) return;
+        if (paths.Count > 0)
         {
-            StatusMessage = imported == 0 ? "Импорт отменён." : imported == 1
-                ? "Профиль импортирован."
-                : $"Импортировано профилей: {imported}.";
+            var first = RevealProfileFiles(paths.ToArray());
+            StatusMessage = $"Профилей в списке: {paths.Count}.";
+            if (first != null)
+            {
+                await SelectProfileAsync(first);
+                if (SelectedProfile == first && _profileLoadError.Length == 0)
+                    StatusMessage = $"Открыт профиль «{first.DisplayName}».";
+            }
         }
-        else if (imported == 0)
-        {
-            StatusMessage = string.Join(" | ", errors);
-        }
-        else
-        {
-            StatusMessage = $"Импортировано: {imported}. " + string.Join(" | ", errors);
-        }
+        if (errors.Count > 0)
+            StatusMessage = (paths.Count > 0 ? StatusMessage + " " : "") + string.Join(" | ", errors);
     }
 
     private async Task SaveGraphAsync()

@@ -231,7 +231,7 @@ public partial class TestViewModel
             json = ProfileCatalogLink.Attach(json, EquipmentCatalog.Load(ProfilesFolder), source);
             var copyPath = ProfileFileStorage.NewCopyPath(Path.GetDirectoryName(profile!.FilePath)!, GraphProfile.ComposeName(source.DeviceModel, description));
             await ProfileFileStorage.WriteAsync(copyPath, ProfileFileStorage.WithName(json, source, description), createNew: true);
-            RevealProfileFile(copyPath);
+            RevealProfileFiles(copyPath);
             var copy = _profileCatalog.FirstOrDefault(p => p.FilePath == copyPath);
             // Keep another edited document and any connected stand untouched.
             var canOpen = !IsConnected && CanManageProfile(profile) && _currentProfilePath == currentPath &&
@@ -276,18 +276,25 @@ public partial class TestViewModel
                 if (_savedProfileSnapshot != null)
                     _savedProfileSnapshot = GraphSerializer.UpdateSnapshotIdentity(_savedProfileSnapshot, renamed);
             }
-            RevealProfileFile(renamed.FilePath);
+            RevealProfileFiles(renamed.FilePath);
             if (isCurrent) SelectProfileByPath(renamed.FilePath);
             StatusMessage = $"Профиль переименован: {renamed.DisplayName}" + markWarning;
         }
         catch (Exception ex) { StatusMessage = $"Не удалось переименовать профиль: {ex.Message}"; LogUiException("Переименование профиля", ex); }
     }
 
-    private void RevealProfileFile(string path)
+    private GraphProfile? RevealProfileFiles(params string[] paths)
     {
+        IsProfilesCollapsed = false;
         _profileSearch = string.Empty;
         OnPropertyChanged(nameof(ProfileSearch));
         RefreshProfiles();
-        foreach (var group in EngineerProfileGroups.Where(g => g.Profiles.Any(p => p.FilePath == path))) group.IsExpanded = true;
+        var requested = paths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (_profileCatalog.Any(p => requested.Contains(p.FilePath) && !MatchesProductFilter(p)))
+            ProductFilter = "Все изделия";
+        foreach (var group in EngineerProfileGroups)
+            if (group.Profiles.Any(p => requested.Contains(p.FilePath)))
+                group.IsExpanded = true;
+        return Profiles.FirstOrDefault(p => p.FilePath.Equals(paths[0], StringComparison.OrdinalIgnoreCase));
     }
 }

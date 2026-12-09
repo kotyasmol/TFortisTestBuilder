@@ -160,7 +160,7 @@ public class ProfileCatalogTransferTests : IDisposable
         var original = EquipmentCatalog.LoadBundled().Models.Single(m => m.Id == id);
         var card = original with { Id = "portable-" + id, Name = "Переносимая " + original.Name, Aliases = Array.Empty<string>() };
         await using var stream = Stream(Json(card));
-        Assert.True(await ProfileFileStorage.ImportAsync(stream, files.Path, "board.json"));
+        Assert.NotNull(await ProfileFileStorage.ImportAsync(stream, files.Path, "board.json"));
         using var bus = new ModbusService(); using var vm = new TestViewModel(bus, new SlaveManager(bus));
         GraphSerializer.Deserialize(File.ReadAllText(ProfilePath(files.Path)), vm);
         var effective = vm.ResolveRunSerialModels().Production!;
@@ -187,7 +187,7 @@ public class ProfileCatalogTransferTests : IDisposable
     {
         using var files = new ProfileCopyTests.ProfileFolder();
         await using var stream = Stream(Json());
-        Assert.True(await ProfileFileStorage.ImportAsync(stream, files.Path, "profile.json"));
+        Assert.NotNull(await ProfileFileStorage.ImportAsync(stream, files.Path, "profile.json"));
         Assert.True(ProfileCatalogLink.Equivalent(Card, Resolve(files.Path)));
         Assert.True(Resolve(files.Path).IsFullOverride);
         var root = JsonNode.Parse(File.ReadAllText(ProfilePath(files.Path)))!;
@@ -219,7 +219,7 @@ public class ProfileCatalogTransferTests : IDisposable
             return Task.FromResult(choice);
         });
         Assert.True(asked);
-        Assert.Equal(choice != CatalogImportChoice.Cancel, imported);
+        Assert.Equal(choice != CatalogImportChoice.Cancel, imported != null);
         Assert.True(ProfileCatalogLink.Equivalent(other, EquipmentCatalog.Load(files.Path).Resolve(other.Id, null)));
         if (choice == CatalogImportChoice.Cancel)
         { Assert.Empty(Directory.GetFiles(files.Path, "*.json")); Assert.Equal(before, File.ReadAllBytes(EquipmentCatalog.LocalPath(files.Path))); return; }

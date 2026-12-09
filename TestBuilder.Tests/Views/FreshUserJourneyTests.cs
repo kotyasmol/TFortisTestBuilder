@@ -318,7 +318,7 @@ public class FreshUserJourneyTests
                 var destination = Path.Combine(clean.Root, "another-workstation"); Directory.CreateDirectory(destination);
                 var portable = ProfilePortableExport.Create(json, vm.CurrentEquipmentCatalog);
                 await using var input = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(portable));
-                Assert.True(await ProfileFileStorage.ImportAsync(input, destination, Path.GetFileName(saved.FilePath)));
+                Assert.NotNull(await ProfileFileStorage.ImportAsync(input, destination, Path.GetFileName(saved.FilePath)));
                 Assert.True(File.Exists(EquipmentCatalog.LocalPath(destination)));
                 var imported = Directory.GetFiles(destination, "*.json").Single();
                 AppSettings.Instance.GraphsFolder = destination;

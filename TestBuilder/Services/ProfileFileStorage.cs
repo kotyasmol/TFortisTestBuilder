@@ -127,7 +127,7 @@ internal static class ProfileFileStorage
         finally { DeleteTemporary(temporary); }
     }
 
-    public static async Task<bool> ImportAsync(Stream source, string folder, string name,
+    public static async Task<string?> ImportAsync(Stream source, string folder, string name,
         Func<CatalogImportConflict, Task<CatalogImportChoice>>? resolveCatalog = null, Func<bool>? canPublish = null)
     {
         if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(new[] { '/', '\\' }) >= 0 ||
@@ -141,7 +141,7 @@ internal static class ProfileFileStorage
             var json = await File.ReadAllTextAsync(temporary);
             GraphSerializer.ValidateProfile(json);
             var plan = await ProfileCatalogImport.PrepareAsync(json, folder, resolveCatalog);
-            if (plan == null) return false;
+            if (plan == null) return null;
             await File.WriteAllTextAsync(temporary, plan.Json);
             GraphSerializer.ValidateProfile(plan.Json);
             var profile = GraphSerializer.ReadProfile(temporary);
@@ -149,10 +149,18 @@ internal static class ProfileFileStorage
             lock (PublishLock)
             {
                 if (canPublish != null && !canPublish()) throw new IOException("Импорт отменён: состояние программы изменилось. Остановите проверку и повторите импорт.");
-                EnsureNameAvailable(destinationPath);
+                var existing = FindExistingPath(destinationPath);
+                if (existing != null)
+                {
+                    if (!File.Exists(existing) || File.ReadAllText(existing) != plan.Json)
+                        throw new IOException($"Файл «{Path.GetFileName(existing)}» уже существует и отличается от выбранного. Для импорта второй версии переименуйте существующий профиль.");
+                    // Keep the original file and its timestamp when importing it again.
+                    plan.Publish(folder, () => { });
+                    return existing;
+                }
                 plan.Publish(folder, () => File.Move(temporary, destinationPath, overwrite: false));
+                return destinationPath;
             }
-            return true;
         }
         finally { DeleteTemporary(temporary); }
     }
@@ -182,13 +190,18 @@ internal static class ProfileFileStorage
         catch (UnauthorizedAccessException) { }
     }
 
-    private static void EnsureNameAvailable(string path, string? except = null)
+    private static string? FindExistingPath(string path, string? except = null)
     {
         var name = Path.GetFileName(path);
         var exceptName = Path.GetFileName(except);
-        if (Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(Path.GetFullPath(path))!)
-            .Select(Path.GetFileName)
-            .Any(existing => existing != exceptName && string.Equals(existing, name, StringComparison.OrdinalIgnoreCase)))
-            throw new IOException($"Файл «{name}» уже существует.");
+        return Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(Path.GetFullPath(path))!)
+            .FirstOrDefault(entry => Path.GetFileName(entry) != exceptName &&
+                string.Equals(Path.GetFileName(entry), name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static void EnsureNameAvailable(string path, string? except = null)
+    {
+        if (FindExistingPath(path, except) != null)
+            throw new IOException($"Файл «{Path.GetFileName(path)}» уже существует.");
     }
 }
