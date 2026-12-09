@@ -11,9 +11,9 @@ namespace TestBuilder.ViewModels.StepVM
 {
     public partial class ReadHttpVariableNodeViewModel : NodeViewModel
     {
-        [ObservableProperty, NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings))]
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings), nameof(RequestUrl))]
         private string baseUrl = "http://192.168.0.1";
-        [ObservableProperty, NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings))]
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings), nameof(RequestUrl))]
         private string endpoint = "/api/getUpsStatus";
         [ObservableProperty] private HttpResponseValueType responseType = HttpResponseValueType.Integer;
         [ObservableProperty] private int timeoutMs = 5000;
@@ -23,6 +23,8 @@ namespace TestBuilder.ViewModels.StepVM
 
         public IReadOnlyList<HttpResponseValueType> ResponseTypes { get; } =
             Array.AsReadOnly(Enum.GetValues<HttpResponseValueType>());
+
+        public string RequestUrl => ReadHttpVariableStep.BuildUrl(BaseUrl, Endpoint);
 
         public ConnectorViewModel In { get; }
         public ConnectorViewModel TrueOut { get; }

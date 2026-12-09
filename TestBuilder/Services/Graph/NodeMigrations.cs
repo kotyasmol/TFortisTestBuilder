@@ -14,6 +14,12 @@ internal sealed record NodeMigration(string Changes, string? ReplacementName = n
 
 internal static class NodeMigrations
 {
+    private sealed record HttpDefaults(string Endpoint, string OutputVariable, HttpResponseValueType ResponseType);
+
+    private static readonly HttpDefaults UpsStatus = new("/api/getUpsStatus", "Dut.ups_rez", HttpResponseValueType.Integer);
+    private static readonly HttpDefaults UpsVoltage = new("/api/getUpsVoltage", "Dut.akb_voltage", HttpResponseValueType.Number);
+    private static readonly HttpDefaults IrpStatus = new("/api/isUps", "Dut.ups_det", HttpResponseValueType.Integer);
+
     public static NodeMigration? Find(string type, NodeDto source) => type switch
     {
         "Check Register Equality" or "Проверка равенства" => RegisterEquality(source),
@@ -21,9 +27,9 @@ internal static class NodeMigrations
             "Опрос регистра принимал большинство успешных чтений. В новом графе задайте число чтений, паузы и правило успеха через «Проверка диапазона» и «Задержка»."),
         "Check IO-2 Sensors and Relay" or "CHECK_IO2_SENSORS_AND_RELAY" or "Проверка Sensor1, Sensor2 и реле" => new(
             "Общую проверку IO-2 заменили отдельные записи и проверки. Воссоздайте последовательность по методике платы с нодами «Запись регистра» и «Ожидание переменной»."),
-        "Get UPS Status" or "GET_UPS_STATUS" or "Получить UPS статус" => ReadHttp(HttpResponseValueType.Integer),
-        "Get UPS Voltage" or "GET_UPS_VOLTAGE" or "Получить UPS напряжение" => ReadHttp(HttpResponseValueType.Number),
-        "Get IRP Status" or "GET_IRP_STATUS" or "Получить IRP статус" => ReadHttp(HttpResponseValueType.Integer),
+        "Get UPS Status" or "GET_UPS_STATUS" or "Получить UPS статус" => ReadHttp(UpsStatus),
+        "Get UPS Voltage" or "GET_UPS_VOLTAGE" or "Получить UPS напряжение" => ReadHttp(UpsVoltage),
+        "Get IRP Status" or "GET_IRP_STATUS" or "Получить IRP статус" => ReadHttp(IrpStatus),
         "Wait Variable Until" or "Wait Variable Until (capture v1)" or "Wait Variable Until (report v1)" or
             "WAIT_VARIABLE_UNTIL" or "Ожидание переменной" => WaitHttp(source),
         _ => null
@@ -57,43 +63,59 @@ internal static class NodeMigrations
         });
     }
 
-    private static NodeMigration ReadHttp(HttpResponseValueType legacyResponseType) => new(
-        "Специализированный запрос заменён обычным HTTP GET. Адрес устройства, путь, таймаут и переменная переносятся, если они сохранены. Путь сверяйте с прошивкой устройства.",
+    private static NodeMigration ReadHttp(HttpDefaults defaults) => new(
+        $"Запрос переносится в ноду HTTP GET. Если путь отсутствует, подставится {defaults.Endpoint}. Переменная результата по умолчанию — {defaults.OutputVariable}.",
         "Чтение переменной по HTTP", n => new ReadHttpVariableNodeViewModel
         {
-            BaseUrl = n.BaseUrl ?? "",
-            Endpoint = n.Endpoint ?? "",
-            OutputVariableName = n.OutputVariableName ?? "",
+            BaseUrl = DeviceAddress(n),
+            Endpoint = ValueOrDefault(n.Endpoint, defaults.Endpoint),
+            OutputVariableName = ValueOrDefault(n.OutputVariableName, defaults.OutputVariable),
             TimeoutMs = n.TimeoutMs ?? 5000,
-            ResponseType = ResponseType(n.ResponseType, legacyResponseType),
+            ResponseType = ResponseType(n.ResponseType, defaults.ResponseType),
             FailOnError = n.FailOnError ?? true,
             RequiresMigrationSettings = true
         });
 
     private static NodeMigration? WaitHttp(NodeDto source)
     {
-        var oldAction = source.PollAction?.Trim().ToLowerInvariant();
-        if (oldAction is not ("getupsstatus" or "getupsvoltage" or "getirpstatus")) return null;
-        var responseType = oldAction == "getupsvoltage" ? HttpResponseValueType.Number : HttpResponseValueType.Integer;
+        var defaults = source.PollAction?.Trim().ToLowerInvariant() switch
+        {
+            "getupsstatus" => UpsStatus,
+            "getupsvoltage" => UpsVoltage,
+            "getirpstatus" => IrpStatus,
+            _ => null
+        };
+        if (defaults == null) return null;
 
-        return new($"Режим {source.PollAction?.Trim()} заменён на HTTP GET. Условие, переменные и время ожидания переносятся из старой ноды. Проверьте путь запроса по прошивке.",
+        return new($"Режим {source.PollAction?.Trim()} заменён на HTTP GET. Условие, переменные и время ожидания переносятся из старой ноды. Если путь отсутствует, подставится {defaults.Endpoint}.",
             "Ожидание значения переменной", n => new WaitVariableUntilNodeViewModel
             {
                 PollAction = "HttpGet",
-                BaseUrl = n.BaseUrl ?? "",
-                Endpoint = n.Endpoint ?? "",
-                VariableName = n.VariableName ?? "",
-                ExpectedValue = GraphSerializer.GetExpectedValueAsString(n.ExpectedValue, ""),
+                BaseUrl = DeviceAddress(n),
+                Endpoint = ValueOrDefault(n.Endpoint, defaults.Endpoint),
+                VariableName = ValueOrDefault(n.VariableName, "Dut.ups_rez"),
+                ExpectedValue = GraphSerializer.GetExpectedValueAsString(n.ExpectedValue, "1"),
                 ComparisonType = GraphSerializer.ParseComparisonType(n.ComparisonType),
                 RequestTimeoutMs = n.RequestTimeoutMs ?? 5000,
                 TimeoutMs = n.TimeoutMs ?? 160000,
                 IntervalMs = n.IntervalMs ?? 5000,
-                ResponseType = ResponseType(n.ResponseType, responseType),
+                ResponseType = ResponseType(n.ResponseType, defaults.ResponseType),
                 FailOnTimeout = n.FailOnTimeout ?? true,
                 ReportName = n.ReportName ?? "",
                 ResultVariableName = n.ResultVariableName ?? "",
                 RequiresMigrationSettings = true
             });
+    }
+
+    private static string ValueOrDefault(string? saved, string fallback) =>
+        string.IsNullOrWhiteSpace(saved) ? fallback : saved;
+
+    private static string DeviceAddress(NodeDto node)
+    {
+        if (!string.IsNullOrWhiteSpace(node.BaseUrl)) return node.BaseUrl;
+        if (Uri.TryCreate(node.Endpoint?.Trim(), UriKind.Absolute, out var address) && address.Scheme is "http" or "https")
+            return "";
+        return "http://192.168.0.1";
     }
 
     private static HttpResponseValueType ResponseType(string? value, HttpResponseValueType fallback) =>
@@ -120,9 +142,9 @@ internal static class NodeMigrations
 
     private static void AddHttpFields(List<string> missing, string baseUrl, string endpoint)
     {
-        if (string.IsNullOrWhiteSpace(endpoint)) missing.Add("путь запроса");
+        if (string.IsNullOrWhiteSpace(endpoint)) missing.Add("путь на устройстве");
         if (string.IsNullOrWhiteSpace(baseUrl) &&
             !(Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"))
-            missing.Add("базовый адрес");
+            missing.Add("адрес устройства");
     }
 }

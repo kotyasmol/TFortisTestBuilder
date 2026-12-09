@@ -55,11 +55,11 @@ public class LoopExampleProfileTests
                 Assert.Equal("http://127.0.0.1:18765", read.BaseUrl);
                 Assert.Equal("Demo.Status", read.OutputVariableName);
                 Assert.Equal(500, read.TimeoutMs);
-                Assert.Equal(old, read.HasMissingMigrationSettings);
+                Assert.False(read.HasMissingMigrationSettings);
                 if (old)
                 {
-                    Assert.Empty(read.Endpoint);
-                    Assert.Throws<InvalidOperationException>(() => compiler.Compile(vm.RootGraph));
+                    Assert.Equal("/api/getUpsStatus", read.Endpoint);
+                    Assert.NotNull(compiler.Compile(vm.RootGraph).StartNode);
                     read.Endpoint = "/status.txt";
                 }
                 Assert.Equal("/status.txt", read.Endpoint);

@@ -165,8 +165,63 @@ public class RemovedNodeSerializationTests
         Assert.Equal(saved, GraphSerializer.Serialize(vm, "Проверка"));
     }
 
+    [Theory]
+    [InlineData("GET_UPS_STATUS", "GetUpsStatus", "/api/getUpsStatus", "Dut.ups_rez", HttpResponseValueType.Integer)]
+    [InlineData("Получить UPS напряжение", "GetUpsVoltage", "/api/getUpsVoltage", "Dut.akb_voltage", HttpResponseValueType.Number)]
+    [InlineData("Get IRP Status", "GetIrpStatus", "/api/isUps", "Dut.ups_det", HttpResponseValueType.Integer)]
+    public void HttpMigrationRestoresHistoricalDefaultsForReadsAndPolling(
+        string type, string action, string path, string variable, HttpResponseValueType response)
+    {
+        using var bus = new ModbusService();
+        using var vm = new TestViewModel(bus, new SlaveManager(bus)) { IsOperatorView = false };
+        var graph = new GraphDto { Nodes = [
+            new NodeDto { Id = "read", Type = type, Endpoint = "  " },
+            new NodeDto { Id = "wait", Type = "Wait Variable Until", PollAction = action }
+        ] };
+        GraphSerializer.Deserialize(JsonSerializer.Serialize(graph), vm);
+        foreach (var old in vm.Nodes.OfType<LegacyNodeViewModel>().ToArray())
+            vm.MigrateLegacyNodeCommand.Execute(old);
+
+        Assert.DoesNotContain("Migration Draft", GraphSerializer.Serialize(vm, "Проверка"));
+        GraphSerializer.Deserialize(GraphSerializer.Serialize(vm, "Проверка"), vm);
+        var read = Assert.Single(vm.Nodes.OfType<ReadHttpVariableNodeViewModel>());
+        var wait = Assert.Single(vm.Nodes.OfType<WaitVariableUntilNodeViewModel>());
+        Assert.Equal("http://192.168.0.1" + path, read.RequestUrl);
+        Assert.Equal(read.RequestUrl, wait.RequestUrl);
+        Assert.Equal(response, read.ResponseType);
+        Assert.Equal(response, wait.ResponseType);
+        Assert.Equal(variable, read.OutputVariableName);
+        Assert.Equal("Dut.ups_rez", wait.VariableName);
+        Assert.Equal("1", wait.ExpectedValue);
+    }
+
     [Fact]
-    public void HttpMigrationKeepsMissingSettingsBlankAndBlocksExecutionAcrossSave()
+    public void WaitMigrationPreservesFullUrlAndConfiguredCondition()
+    {
+        using var bus = new ModbusService();
+        using var vm = new TestViewModel(bus, new SlaveManager(bus)) { IsOperatorView = false };
+        GraphSerializer.Deserialize("""
+            {"nodes":[{"id":"wait","type":"Wait Variable Until","pollAction":"GetIrpStatus",
+            "endpoint":"https://device:8080/api/isUPS?port=2","variableName":"Custom.Power",
+            "expectedValue":0,"timeoutMs":850,"intervalMs":90,"requestTimeoutMs":65,"failOnTimeout":false}]}
+            """, vm);
+        vm.MigrateLegacyNodeCommand.Execute(Assert.Single(vm.Nodes.OfType<LegacyNodeViewModel>()));
+        var wait = Assert.Single(vm.Nodes.OfType<WaitVariableUntilNodeViewModel>());
+        Assert.Equal("", wait.BaseUrl);
+        Assert.Equal("https://device:8080/api/isUPS?port=2", wait.RequestUrl);
+        Assert.Equal("Custom.Power", wait.VariableName);
+        Assert.Equal("0", wait.ExpectedValue);
+        Assert.Equal(850, wait.TimeoutMs);
+        Assert.Equal(90, wait.IntervalMs);
+        Assert.Equal(65, wait.RequestTimeoutMs);
+        Assert.False(wait.FailOnTimeout);
+        Assert.False(wait.HasMissingMigrationSettings);
+        wait.PollAction = "none";
+        Assert.Empty(wait.RequestUrl);
+    }
+
+    [Fact]
+    public void HttpMigrationFillsKnownPathAndKeepsExplicitEditsAcrossSave()
     {
         using var modbus = new ModbusService();
         using var vm = new TestViewModel(modbus, new SlaveManager(modbus)) { IsOperatorView = false };
@@ -181,13 +236,15 @@ public class RemovedNodeSerializationTests
         Assert.Equal(HttpResponseValueType.Number, read.ResponseType);
         Assert.Equal(720, read.TimeoutMs);
         Assert.False(read.FailOnError);
-        Assert.Empty(read.Endpoint);
-        Assert.Contains("путь запроса", read.MigrationSettingsMessage);
+        Assert.Equal("/api/getUpsVoltage", read.Endpoint);
+        Assert.False(read.HasMissingMigrationSettings);
+        read.Endpoint = ""; // An incomplete manual edit must still be saved as a draft.
+        Assert.Contains("путь на устройстве", read.MigrationSettingsMessage);
 
         GraphSerializer.Deserialize(GraphSerializer.Serialize(vm, "Проверка"), vm);
         read = Assert.Single(vm.Nodes.OfType<ReadHttpVariableNodeViewModel>());
         using var compiler = new GraphCompiler(modbus, NullLogger.Instance);
-        Assert.Contains("путь запроса", Assert.Throws<InvalidOperationException>(() =>
+        Assert.Contains("путь на устройстве", Assert.Throws<InvalidOperationException>(() =>
             compiler.Compile(vm.RootGraph, read, singleNode: true)).Message);
         read.Endpoint = "/battery";
         Assert.False(read.HasMissingMigrationSettings);

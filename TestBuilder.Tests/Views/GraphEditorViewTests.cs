@@ -726,12 +726,14 @@ public class GraphEditorViewTests
 
                 var read = Assert.IsType<ReadHttpVariableNodeViewModel>(Assert.Single(vm.Nodes));
                 Assert.Equal("http://192.168.10.77", read.BaseUrl);
-                Assert.Empty(read.Endpoint);
+                Assert.Equal("/api/getUpsVoltage", read.Endpoint);
                 var updatedCard = view.GetVisualDescendants().OfType<Node>().Single(n => ReferenceEquals(n.DataContext, read));
                 Assert.Contains(updatedCard.GetVisualDescendants().OfType<TextBlock>(),
-                    text => text.IsEffectivelyVisible && text.Text == read.MigrationSettingsMessage);
+                    text => text.IsEffectivelyVisible && text.Text == "Полный адрес: http://192.168.10.77/api/getUpsVoltage");
                 read.Endpoint = "/battery";
                 Layout(window);
+                Assert.Contains(updatedCard.GetVisualDescendants().OfType<TextBlock>(),
+                    text => text.IsEffectivelyVisible && text.Text == "Полный адрес: http://192.168.10.77/battery");
                 Assert.DoesNotContain(updatedCard.GetVisualDescendants().OfType<TextBlock>(),
                     text => text.IsEffectivelyVisible && text.Text?.Contains("Заполните после миграции") == true);
             }

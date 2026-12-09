@@ -16,11 +16,11 @@ namespace TestBuilder.ViewModels.StepVM
         [ObservableProperty, NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings))]
         private string expectedValue = "1";
         [ObservableProperty] private VariableComparisonType comparisonType = VariableComparisonType.Number;
-        [ObservableProperty, NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings))]
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings), nameof(RequestUrl))]
         private string pollAction = "HttpGet";
-        [ObservableProperty, NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings))]
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings), nameof(RequestUrl))]
         private string baseUrl = "http://192.168.0.1";
-        [ObservableProperty, NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings))]
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(MigrationSettingsMessage), nameof(HasMissingMigrationSettings), nameof(RequestUrl))]
         private string endpoint = "/api/getUpsStatus";
         [ObservableProperty] private HttpResponseValueType responseType = HttpResponseValueType.Integer;
         [ObservableProperty] private int requestTimeoutMs = 5000;
@@ -35,6 +35,9 @@ namespace TestBuilder.ViewModels.StepVM
 
         public IReadOnlyList<HttpResponseValueType> ResponseTypes { get; } =
             Array.AsReadOnly(Enum.GetValues<HttpResponseValueType>());
+
+        public string RequestUrl => string.Equals(PollAction, "None", StringComparison.OrdinalIgnoreCase)
+            ? "" : ReadHttpVariableStep.BuildUrl(BaseUrl, Endpoint);
 
         public ConnectorViewModel In { get; }
         public ConnectorViewModel TrueOut { get; }
