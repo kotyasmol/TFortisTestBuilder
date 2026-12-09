@@ -6,6 +6,7 @@ using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using TestBuilder.Domain.Modbus;
+using TestBuilder.Services;
 using TestBuilder.Services.Modbus;
 using TestBuilder.ViewModels;
 using TestBuilder.ViewModels.StepVM;
@@ -16,6 +17,54 @@ namespace TestBuilder.Tests.Views;
 [Collection("Graph editor UI")]
 public class ProfileOpenToggleTests
 {
+    [Theory]
+    [InlineData("")]
+    [InlineData("Настройка EL-60")]
+    public async Task SubtestNameIsEditedInHeaderAndSurvivesReopening(string legacyCaption)
+    {
+        using var session = HeadlessUnitTestSession.StartNew(typeof(GraphEditorViewTests));
+        await session.Dispatch(() =>
+        {
+            using var bus = new ModbusService();
+            using var vm = new TestViewModel(bus, new SlaveManager(bus));
+            var sub = new SubtestNodeViewModel { Name = "Нагрузка", CustomName = legacyCaption, OperatorName = "Этап 1" };
+            vm.Nodes.Add(sub);
+            var original = GraphSerializer.Serialize(vm, "Проверка");
+            using var view = new GraphEditorView { DataContext = vm };
+            var window = new Window { Width = 1000, Height = 800, Content = view };
+            try
+            {
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(), label => label.Text == "Имя графа");
+                var settings = view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "NodeOptionsTrigger" && b.DataContext == sub);
+                var flyout = Assert.IsType<Flyout>(settings.Flyout);
+                flyout.ShowAt(settings);
+                Dispatcher.UIThread.RunJobs();
+                var panel = Assert.IsType<StackPanel>(flyout.Content);
+                var input = panel.GetLogicalDescendants().OfType<TextBox>().Single(t => t.Name == "CustomNodeNameInput");
+                Assert.Equal(legacyCaption.Length == 0 ? sub.Name : legacyCaption, input.Text);
+                Assert.Equal(original, GraphSerializer.Serialize(vm, "Проверка"));
+                input.Text = "";
+                input.Text = "Проверка нагрузки";
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal("Проверка нагрузки", sub.DisplayTitle);
+                Assert.Equal("Этап 1", StationDashboardViewModel.DisplayName(sub));
+                vm.UndoCommand.Execute(null);
+                Assert.Equal(original, GraphSerializer.Serialize(vm, "Проверка"));
+                vm.RedoCommand.Execute(null);
+                flyout.Hide();
+                GraphSerializer.Deserialize(GraphSerializer.Serialize(vm, "Проверка"), vm);
+                var restored = Assert.Single(vm.Nodes.OfType<SubtestNodeViewModel>());
+                Assert.Equal("Проверка нагрузки", restored.EditorName);
+                Assert.Equal(legacyCaption.Length == 0 ? "Проверка нагрузки" : "Нагрузка", restored.Name);
+                Assert.Equal("Этап 1", restored.OperatorName);
+            }
+            finally { window.Close(); }
+        }, CancellationToken.None);
+    }
+
     [Fact]
     public async Task NodeBodyToggle_IsVisibleUndoable_AndLockedDuringRun()
     {

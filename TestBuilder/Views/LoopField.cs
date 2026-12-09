@@ -73,7 +73,8 @@ public sealed class LoopField : AvaloniaObject
             {
                 fields.Children.Add(new TextBlock { Text = label });
                 var input = new TextBox();
-                input.Bind(TextBox.TextProperty, new Binding(key, BindingMode.TwoWay));
+                var property = key == nameof(NodeViewModel.CustomName) ? nameof(NodeViewModel.EditorName) : key;
+                input.Bind(TextBox.TextProperty, new Binding(property, BindingMode.TwoWay));
                 fields.Children.Add(input);
             }
         if (node is LabelNodeViewModel && group.Fields.Contains("Text"))

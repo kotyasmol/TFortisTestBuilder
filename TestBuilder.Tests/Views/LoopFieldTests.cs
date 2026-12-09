@@ -67,6 +67,25 @@ public class LoopFieldTests
     }
 
     [Fact]
+    public Task LegacySubtestNamePinsExposeOneEditableName() => InEditor((vm, view, window) =>
+    {
+        var loop = new ForEachSlaveNodeViewModel();
+        var sub = new SubtestNodeViewModel { Name = "Питание", LoopFields = ["Name", "CustomName"] };
+        loop.BodyGraph.Nodes.Add(sub);
+        vm.Nodes.Add(loop);
+        var before = Save(vm);
+        Layout(window);
+        var field = Assert.Single(view.GetVisualDescendants().OfType<TextBox>().Where(t => t.DataContext == sub && t.IsEffectivelyVisible));
+        Assert.Equal("Питание", field.Text);
+        Assert.Equal(before, Save(vm));
+        field.Text = "Нагрузка";
+        Layout(window);
+        Assert.Equal("Нагрузка", sub.BodyGraph.Title);
+        sub.SetLoopField("CustomName", false);
+        Assert.Empty(sub.DisplayedLoopFields);
+    });
+
+    [Fact]
     public Task TwoLoopsKeepIndependentModesAndTargets() => InEditor((vm, view, window) =>
     {
         DeviceDefinition Device(byte id, string name) => new()

@@ -62,7 +62,13 @@ namespace TestBuilder.ViewModels.NodifyVM
         [ObservableProperty] private string boardElements = "";
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(DisplayTitle))]
+        [NotifyPropertyChangedFor(nameof(EditorName))]
         private string customName = string.Empty;
+        public virtual string EditorName
+        {
+            get => CustomName;
+            set => CustomName = value;
+        }
         [ObservableProperty] private string operatorName = string.Empty;
         public bool CanSetOperatorName => this is not
             (StartNodeViewModel or EndNodeViewModel or BodyStartNodeViewModel or BodyEndNodeViewModel or LabelNodeViewModel);

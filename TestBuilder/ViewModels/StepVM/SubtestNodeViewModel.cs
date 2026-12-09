@@ -9,7 +9,26 @@ namespace TestBuilder.ViewModels.StepVM
     public partial class SubtestNodeViewModel : CompositeNodeViewModel
     {
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(EditorName))]
         private string name = "Подтест";
+
+        // Keep editing the same property when a legacy caption is cleared and retyped.
+        private bool _editingCustomName;
+        private bool UsesCustomName => _editingCustomName || !string.IsNullOrWhiteSpace(CustomName);
+        public override string EditorName
+        {
+            get => UsesCustomName ? CustomName : Name;
+            set
+            {
+                _editingCustomName = UsesCustomName;
+                if (_editingCustomName) CustomName = value;
+                else Name = value;
+            }
+        }
+
+        public override string[] DisplayedLoopFields => LoopFields.Contains(nameof(Name))
+            ? LoopFields.Select(key => key == nameof(Name) ? nameof(CustomName) : key).Distinct().ToArray()
+            : LoopFields;
 
         [ObservableProperty]
         private string description = string.Empty;
