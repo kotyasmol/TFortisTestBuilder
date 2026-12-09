@@ -15,10 +15,8 @@ namespace TestBuilder.Domain.Steps
     /// </summary>
     public class ModbusWriteStep : ITestStep
     {
-        private const int VerifyAttempts = 3;
-        // Some boards acknowledge a command immediately but publish its state
-        // about one second later. Keep three bounded reads, allowing that update
-        // to settle without reissuing a command register.
+        public const int DefaultVerifyRetryCount = 2;
+        // Some boards acknowledge a write before the new register value is readable.
         private static readonly TimeSpan VerifyRetryDelay = TimeSpan.FromMilliseconds(750);
 
         private readonly IModbusService _modbusService;
@@ -29,6 +27,7 @@ namespace TestBuilder.Domain.Steps
         private readonly bool _useCurrentSlaveId;
         private readonly bool _verifyWrite;
         private readonly int _verifyDelayMs;
+        private readonly int _verifyRetryCount;
         private readonly IReadOnlySet<byte>? _readOnlySlaves;
         private readonly ILogger _logger;
 
@@ -41,7 +40,8 @@ namespace TestBuilder.Domain.Steps
             bool useCurrentSlaveId = false,
             bool verifyWrite = false, TestBuilder.Domain.Modbus.ModbusArea area = TestBuilder.Domain.Modbus.ModbusArea.Holding,
             IReadOnlySet<byte>? readOnlySlaves = null,
-            int verifyDelayMs = 0)
+            int verifyDelayMs = 0,
+            int verifyRetryCount = DefaultVerifyRetryCount)
         {
             _modbusService = modbusService;
             _logger = logger;
@@ -52,6 +52,7 @@ namespace TestBuilder.Domain.Steps
             _useCurrentSlaveId = useCurrentSlaveId;
             _verifyWrite = verifyWrite;
             _verifyDelayMs = Math.Max(0, verifyDelayMs);
+            _verifyRetryCount = Math.Max(0, verifyRetryCount);
             _readOnlySlaves = readOnlySlaves;
         }
 
@@ -130,7 +131,8 @@ namespace TestBuilder.Domain.Steps
                 await Task.Delay(_verifyDelayMs, cancellationToken);
 
             var lastVerificationError = string.Empty;
-            for (var attempt = 1; attempt <= VerifyAttempts; attempt++)
+            var maxAttempts = 1L + _verifyRetryCount;
+            for (long attempt = 1; attempt <= maxAttempts; attempt++)
             {
                 if (attempt > 1)
                 {
@@ -152,7 +154,7 @@ namespace TestBuilder.Domain.Steps
                 {
                     lastVerificationError = $"Ошибка чтения: {ex.Message}";
                     _logger.Warning(
-                        $"[ОШИБКА] Ошибка чтения регистра для проверки. Попытка {attempt}/{VerifyAttempts}. Устройство {actualSlaveId}, адрес {registerAddress}: {ex.Message}",
+                        $"[ОШИБКА] Ошибка чтения регистра для проверки. Попытка {attempt}/{maxAttempts}. Устройство {actualSlaveId}, адрес {registerAddress}: {ex.Message}",
                         TestErrorCode.ModbusReadBack);
 
                     continue;
@@ -162,7 +164,7 @@ namespace TestBuilder.Domain.Steps
                 {
                     lastVerificationError = "Регистр не прочитан: получен пустой ответ.";
                     _logger.Warning(
-                        $"[ОШИБКА] Не удалось прочитать регистр для проверки. Попытка {attempt}/{VerifyAttempts}. Устройство {actualSlaveId}, адрес {registerAddress}.",
+                        $"[ОШИБКА] Не удалось прочитать регистр для проверки. Попытка {attempt}/{maxAttempts}. Устройство {actualSlaveId}, адрес {registerAddress}.",
                         TestErrorCode.ModbusReadBack);
 
                     continue;
@@ -182,9 +184,9 @@ namespace TestBuilder.Domain.Steps
 
                 lastVerificationError = $"Ожидалось {_value}, прочитано {actualValue}.";
                 _logger.Warning(
-                    $"[ОШИБКА] Значение не совпадает. Попытка {attempt}/{VerifyAttempts}. Ожидалось {_value}, прочитано {actualValue}. Устройство {actualSlaveId}, адрес {registerAddress}.",
+                    $"[ОШИБКА] Значение не совпадает. Попытка {attempt}/{maxAttempts}. Ожидалось {_value}, прочитано {actualValue}. Устройство {actualSlaveId}, адрес {registerAddress}.",
                     TestErrorCode.ModbusReadBack);
-                if (attempt < VerifyAttempts && context.ModbusRegisters.CanRetryWrite(actualSlaveId.Value, _address, _area))
+                if (attempt < maxAttempts && context.ModbusRegisters.CanRetryWrite(actualSlaveId.Value, _address, _area))
                 {
                     _logger.Info($"Повтор установки состояния: устройство {actualSlaveId}, адрес {registerAddress}, значение {_value}. " +
                         "Повтор разрешён картой оборудования профиля.");
@@ -199,7 +201,7 @@ namespace TestBuilder.Domain.Steps
             }
 
             _logger.Warning(
-                $"[ОШИБКА] Проверка записи не пройдена после {VerifyAttempts} попыток. Устройство {actualSlaveId}, адрес {registerAddress}, значение {_value}. {lastVerificationError} " +
+                $"[ОШИБКА] Проверка записи не пройдена. Контрольных чтений: {maxAttempts}. Устройство {actualSlaveId}, адрес {registerAddress}, значение {_value}. {lastVerificationError} " +
                 "Проверьте тип и прошивку платы, поддержку регистра и другие управляющие программы.",
                 TestErrorCode.ModbusReadBack);
 

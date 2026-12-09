@@ -39,6 +39,7 @@ namespace TestBuilder.ViewModels.StepVM
         [ObservableProperty] private bool useCurrentSlaveId;
         [ObservableProperty] private bool verifyWrite;
         [ObservableProperty] private int verifyDelayMs;
+        [ObservableProperty] private int verifyRetryCount = ModbusWriteStep.DefaultVerifyRetryCount;
         [ObservableProperty] private string slaveIdText = "0";
         [ObservableProperty] private string addressText = "0";
         [ObservableProperty] private string valueText = "0";
@@ -232,7 +233,7 @@ namespace TestBuilder.ViewModels.StepVM
         public ITestStep CreateStep(IModbusService modbusService, ILogger logger, IReadOnlySet<byte>? readOnlySlaves = null)
         {
             return new ModbusWriteStep(modbusService, logger, SlaveId, Address, Value, UseCurrentSlaveId,
-                VerifyWrite, RegisterArea, readOnlySlaves, VerifyDelayMs);
+                VerifyWrite, RegisterArea, readOnlySlaves, VerifyDelayMs, VerifyRetryCount);
         }
 
         public override NodeViewModel Clone() => new ModbusWriteNodeViewModel
@@ -243,7 +244,8 @@ namespace TestBuilder.ViewModels.StepVM
             Value = Value,
             UseCurrentSlaveId = UseCurrentSlaveId,
             VerifyWrite = VerifyWrite,
-            VerifyDelayMs = VerifyDelayMs
+            VerifyDelayMs = VerifyDelayMs,
+            VerifyRetryCount = VerifyRetryCount
         };
     }
 

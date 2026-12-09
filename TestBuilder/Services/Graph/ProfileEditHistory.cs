@@ -32,7 +32,7 @@ public sealed class ProfileEditHistory : IDisposable
         "RunOnFailure", "FailureOrder", "SaveLocalCopy", "SerialOffset", "SerialShortVariableName", "SerialVariableName", "ServerBaseUrl",
         "SlaveId", "Step", "StopOnError", "TargetVersion", "TestType", "Text",
         "TimeoutMs", "ToSlaveId", "UdpPort", "Url", "UseCurrentSlaveId", "UseFixedSerialNumber",
-        "UseDefaultPrinter", "UseQtProZplFormat", "ValidationRules", "Value", "VariableName", "VerifyDelayMs", "VerifyWrite",
+        "UseDefaultPrinter", "UseQtProZplFormat", "ValidationRules", "Value", "VariableName", "VerifyDelayMs", "VerifyRetryCount", "VerifyWrite",
         "RunOnlyOnFirstRun", "VersionVariable", "WarmupMs", "RegisterArea", "BoardElements", "RepeatCount", "IndexVariable", "UntilSuccess", "RepeatDelayMs", "RetryTimeoutSeconds"
     };
     private readonly GraphWorkspaceViewModel _root;

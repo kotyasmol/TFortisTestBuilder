@@ -57,6 +57,12 @@
                         <TextBlock Text="Пауза до проверки, мс" VerticalAlignment="Center" />
                         <NumericUpDown Grid.Column="1" Value="{Binding VerifyDelayMs, Mode=TwoWay}" Minimum="0" Maximum="2147483647" AutomationProperties.Name="Пауза до проверки записи, мс" />
                       </Grid>
+                      <Grid IsVisible="{Binding VerifyWrite}" ColumnDefinitions="*,100">
+                        <TextBlock Text="Повторных проверок" VerticalAlignment="Center" />
+                        <NumericUpDown Grid.Column="1" Value="{Binding VerifyRetryCount, Mode=TwoWay}" Minimum="0" Maximum="2147483647"
+                                       AutomationProperties.Name="Повторных проверок"
+                                       ToolTip.Tip="При 0 регистр читается один раз. При 2 возможны ещё два чтения с интервалом 750 мс." />
+                      </Grid>
                     </StackPanel>
                   </DataTemplate>
                   <DataTemplate DataType="step:CheckRegisterRangeNodeViewModel" x:DataType="step:CheckRegisterRangeNodeViewModel">

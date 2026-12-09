@@ -58,6 +58,7 @@ namespace TestBuilder.Services
                 ? JsonSerializer.Serialize(raw, JsonOptions)
                 : JsonSerializer.Serialize(source, JsonOptions);
 
+        private const string WriteWithVerifyRetriesType = "Write Register (verify retries v1)";
         private const string WriteRegistersLoopType = "Write Registers For Devices (v1)";
         private const string CheckRegistersLoopType = "Check Registers For Devices (v1)";
         private const string TimedRepeatType = "For Slaves (timed v1)";
@@ -107,6 +108,7 @@ namespace TestBuilder.Services
             BodyEndNodeViewModel => "Body End",
             DelayNodeViewModel => "Delay",
             LabelNodeViewModel => "Label",
+            ModbusWriteNodeViewModel w when w.VerifyRetryCount != ModbusWriteStep.DefaultVerifyRetryCount => WriteWithVerifyRetriesType,
             ModbusWriteNodeViewModel => "Write Register",
             CheckRegisterRangeNodeViewModel check when !string.IsNullOrWhiteSpace(check.ResultVariableName) => CaptureRegisterRangeType,
             CheckRegisterRangeNodeViewModel => "Check Register Range",
@@ -313,6 +315,7 @@ namespace TestBuilder.Services
                         n.UseCurrentSlaveId = w.UseCurrentSlaveId;
                         n.VerifyWrite = w.VerifyWrite;
                         n.VerifyDelayMs = w.VerifyDelayMs > 0 ? w.VerifyDelayMs : null;
+                        n.VerifyRetryCount = w.VerifyRetryCount == ModbusWriteStep.DefaultVerifyRetryCount ? null : w.VerifyRetryCount;
                         break;
 
                     case CheckRegisterRangeNodeViewModel c:
@@ -1004,7 +1007,7 @@ namespace TestBuilder.Services
                         LabelHeight = n.LabelHeight ?? 120
                     },
 
-                    "Write Register" or "WriteRegister" or "Запись регистра" => CreateModbusWriteNode(n, location),
+                    "Write Register" or "WriteRegister" or "Запись регистра" or WriteWithVerifyRetriesType => CreateModbusWriteNode(n, location),
 
                     "Check Register Range" or CaptureRegisterRangeType or "Проверка диапазона" => CreateCheckRangeNode(n, location),
 
@@ -1332,7 +1335,8 @@ namespace TestBuilder.Services
                 Value = n.Value ?? 0,
                 UseCurrentSlaveId = n.UseCurrentSlaveId ?? false,
                 VerifyWrite = n.VerifyWrite ?? false,
-                VerifyDelayMs = Math.Max(0, n.VerifyDelayMs ?? 0)
+                VerifyDelayMs = Math.Max(0, n.VerifyDelayMs ?? 0),
+                VerifyRetryCount = Math.Max(0, n.VerifyRetryCount ?? ModbusWriteStep.DefaultVerifyRetryCount)
             };
 
             // Восстанавливаем SelectedSlave и SelectedRegister из SlaveRegistry

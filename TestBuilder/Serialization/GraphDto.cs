@@ -239,6 +239,10 @@ namespace TestBuilder.Serialization
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public int? VerifyDelayMs { get; set; }
 
+        [JsonPropertyName("verifyRetryCount")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? VerifyRetryCount { get; set; }
+
         // --- Check Register Range ---
         [JsonPropertyName("min")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

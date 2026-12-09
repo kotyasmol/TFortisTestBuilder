@@ -104,7 +104,7 @@ public class OfflineRegisterDictionaryTests
     });
 
     [Fact]
-    public Task SingleAddressFieldAcceptsManualInputAndListSelection_AndVerificationDelayPersists() => InSession(() =>
+    public Task SingleAddressFieldAcceptsManualInputAndListSelection_AndVerificationSettingsPersist() => InSession(() =>
     {
         using var bus = new ModbusService();
         using var vm = new TestViewModel(bus, new SlaveManager(bus));
@@ -112,7 +112,7 @@ public class OfflineRegisterDictionaryTests
         var node = new ModbusWriteNodeViewModel { SlaveId = 7 };
         vm.Nodes.Add(node);
         using var view = new GraphEditorView { DataContext = vm };
-        var window = new Window { Width = 1100, Height = 850, Content = view };
+        var window = new Window { Width = 1100, Height = 1020, Content = view };
         try
         {
             window.Show(); Layout();
@@ -139,21 +139,44 @@ public class OfflineRegisterDictionaryTests
             Assert.False(popup.IsOpen);
 
             var delay = view.GetVisualDescendants().OfType<NumericUpDown>().Single(c => c.Name == "WriteVerifyDelayInput");
+            var retries = view.GetVisualDescendants().OfType<NumericUpDown>().Single(c => c.Name == "WriteVerifyRetryCountInput");
             Assert.False(delay.IsEffectivelyVisible);
+            Assert.False(retries.IsEffectivelyVisible);
+            Assert.Equal(2, retries.Value);
             node.VerifyWrite = true;
             Layout();
             Assert.True(delay.IsEffectivelyVisible);
+            Assert.True(retries.IsEffectivelyVisible);
+            var defaultJson = GraphSerializer.Serialize(vm, "offline");
+            Assert.DoesNotContain("verifyRetryCount", defaultJson);
+            Assert.Contains("\"type\": \"Write Register\"", defaultJson);
+            retries.Value = 4;
             delay.Value = 350;
             Layout();
             Assert.Equal(350, node.VerifyDelayMs);
-            Assert.Equal(350, Assert.IsType<ModbusWriteNodeViewModel>(node.Clone()).VerifyDelayMs);
+            Assert.Equal(4, node.VerifyRetryCount);
+            using var copy = Assert.IsType<ModbusWriteNodeViewModel>(node.Clone());
+            Assert.Equal(350, copy.VerifyDelayMs);
+            Assert.Equal(4, copy.VerifyRetryCount);
             var json = GraphSerializer.Serialize(vm, "offline");
             Assert.Contains("\"verifyDelayMs\": 350", json);
             GraphSerializer.Deserialize(json, vm);
-            Assert.Equal(350, Assert.Single(vm.Nodes.OfType<ModbusWriteNodeViewModel>()).VerifyDelayMs);
+            var restored = Assert.Single(vm.Nodes.OfType<ModbusWriteNodeViewModel>());
+            Assert.Equal(350, restored.VerifyDelayMs);
+            Assert.Equal(4, restored.VerifyRetryCount);
 
             var screenshot = Environment.GetEnvironmentVariable("TFORTIS_REGISTER_SCREENSHOT");
-            if (!string.IsNullOrEmpty(screenshot)) { Layout(); using var frame = window.CaptureRenderedFrame(); frame?.Save(screenshot); }
+            if (!string.IsNullOrEmpty(screenshot))
+            {
+                Layout();
+                view.FindControl<Nodify.NodifyEditor>("Editor")!.FitToScreen();
+                Layout();
+                using var frame = window.CaptureRenderedFrame();
+                frame?.Save(screenshot);
+            }
+
+            GraphSerializer.Deserialize(defaultJson, vm);
+            Assert.Equal(2, Assert.Single(vm.Nodes.OfType<ModbusWriteNodeViewModel>()).VerifyRetryCount);
         }
         finally { window.Close(); }
         void Layout() { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(2); Dispatcher.UIThread.RunJobs(); }

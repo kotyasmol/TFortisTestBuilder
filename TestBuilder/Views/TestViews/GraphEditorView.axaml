@@ -633,6 +633,14 @@
                                      FontSize="{StaticResource FontCaption}" AutomationProperties.Name="Пауза перед проверкой, мс"
                                      ToolTip.Tip="Пауза от успешной записи до первого чтения регистра." />
                     </Grid>
+                    <Grid views:LoopField.Key="VerifyRetryCount" ColumnDefinitions="108,*" IsVisible="{Binding VerifyWrite}">
+                      <TextBlock Text="Повторных проверок" VerticalAlignment="Center" TextWrapping="Wrap"
+                                 FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0" />
+                      <NumericUpDown Grid.Column="1" x:Name="WriteVerifyRetryCountInput" Value="{Binding VerifyRetryCount, Mode=TwoWay}"
+                                     Minimum="0" Maximum="2147483647" Increment="1" FormatString="0" ParsingNumberStyle="Integer"
+                                     FontSize="{StaticResource FontCaption}" AutomationProperties.Name="Повторных проверок"
+                                     ToolTip.Tip="При 0 регистр читается один раз. При 2 возможны ещё два чтения с интервалом 750 мс." />
+                    </Grid>
                     <CheckBox views:LoopField.Key="RunOnlyOnFirstRun" x:Name="ProfileOpenToggle" Classes="profileOpenToggle" />
                   </StackPanel>
                 </nodify:Node>

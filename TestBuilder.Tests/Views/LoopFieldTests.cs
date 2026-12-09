@@ -583,6 +583,17 @@ public class LoopFieldTests
         else { var w = Assert.IsType<ModbusWriteNodeViewModel>(row); Assert.Equal(120, w.Address); Assert.Equal(0, w.Value); }
         vm.RedoCommand.Execute(null);
         Layout(window);
+        if (row is ModbusWriteNodeViewModel writeRow)
+        {
+            var retries = Field("Повторных проверок");
+            Assert.False(retries.IsEffectivelyVisible);
+            Click(window, editor.GetVisualDescendants().OfType<CheckBox>().Single(c => Equals(c.Content, "Проверить запись")));
+            Assert.True(retries.IsEffectivelyVisible);
+            retries.Value = 0;
+            Assert.Equal(0, writeRow.VerifyRetryCount);
+            vm.UndoCommand.Execute(null);
+            Assert.Equal(2, writeRow.VerifyRetryCount);
+        }
         var remove = editor.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Удалить"));
         Click(window, remove);
         Assert.Empty(loop.RegisterRows);

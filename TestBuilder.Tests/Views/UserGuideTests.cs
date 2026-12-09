@@ -154,6 +154,9 @@ public class UserGuideTests
             const string writeDelayLabel = "Пауза перед проверкой, мс";
             Assert.Contains(UserGuide.Search(writeDelayLabel, "Справочник нод"), a => a.Id == "ModbusWriteNodeViewModel");
             Assert.Empty(UserGuide.Search(writeDelayLabel, "Оборудование и Modbus"));
+            var retryArticles = UserGuide.Search("Повторных проверок", "Справочник нод");
+            Assert.Contains(retryArticles, a => a.Id == "ModbusWriteNodeViewModel");
+            Assert.Contains(retryArticles, a => a.Id == "WriteRegistersLoopNodeViewModel");
             var library = Assert.Single(UserGuide.Search("Мои шаблоны", "Редактор и граф"), a => a.Id == "ready-subtests");
             Assert.DoesNotContain(UserGuide.Search("Мои шаблоны", "Профили"), a => a.Id == library.Id);
             foreach (var libraryTerm in new[] { "Общие шаблоны", "Документы → TFortisTestBuilder → Мои шаблоны", "Сохранить как шаблон…", "Устройство из цикла", "Импорт…",

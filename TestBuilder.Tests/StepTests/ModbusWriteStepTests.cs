@@ -11,6 +11,7 @@ using TestBuilder.Domain.Steps;
 using TestBuilder.Services.Logging;
 using TestBuilder.Services.Modbus;
 using TestBuilder.Tests.Support;
+using TestBuilder.ViewModels.StepVM;
 
 namespace TestBuilder.Tests.StepTests;
 
@@ -107,6 +108,30 @@ public class ModbusWriteStepTests
         Assert.Equal(StepResult.True, result);
         Assert.Equal(1, modbus.WriteCount);
         Assert.Equal(3, modbus.ReadCount);
+    }
+
+    [Theory]
+    [InlineData(0, 2, 1, false)]
+    [InlineData(1, 2, 2, true)]
+    [InlineData(3, 5, 4, false)]
+    [InlineData(3, 4, 4, true)]
+    [InlineData(int.MaxValue, 1, 1, true)]
+    public async Task NodeLimitsAdditionalReadsAndStopsOnMatch(int retries, int matchOnRead, int expectedReads, bool success)
+    {
+        var bus = new FakeModbusService();
+        for (var read = 1; read < matchOnRead; read++)
+            bus.EnqueueRead(41);
+        bus.EnqueueRead(42);
+        using var node = new ModbusWriteNodeViewModel
+        {
+            SlaveId = 1, Address = 100, Value = 42, VerifyWrite = true, VerifyRetryCount = retries
+        };
+
+        var result = await node.CreateStep(bus, NullLogger.Instance).ExecuteAsync(CreateContext(), default);
+
+        Assert.Equal(success ? StepResult.True : StepResult.False, result);
+        Assert.Equal(expectedReads, bus.ReadCount);
+        Assert.Equal(1, bus.WriteCount);
     }
 
     [Fact]

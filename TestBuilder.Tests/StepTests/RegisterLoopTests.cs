@@ -35,6 +35,7 @@ public class RegisterLoopTests
             if (node.RegisterRows[i] is ModbusWriteNodeViewModel w)
             {
                 w.Address = (ushort)(100 + i); w.Value = (ushort)(10 + i); w.VerifyWrite = i == 0;
+                w.VerifyRetryCount = i;
             }
             else if (node.RegisterRows[i] is CheckRegisterRangeNodeViewModel r)
             {
@@ -48,6 +49,8 @@ public class RegisterLoopTests
         Assert.Equal(json, GraphSerializer.Serialize(vm, "Регистры"));
         Assert.NotNull(UserGuide.ForNode(restored.GetType()));
         Assert.True(restored.HasSupportedBody());
+        if (write)
+            Assert.Equal(new[] { 0, 1 }, restored.RegisterRows.Cast<ModbusWriteNodeViewModel>().Select(r => r.VerifyRetryCount));
         var graph = compiler.Compile(vm.RootGraph, restored, true);
         var ctx = new TestContext(new RegisterState()) { CurrentSlaveId = 12 };
         var status = await new TestExecutor().ExecuteAsync(graph.StartNode, ctx, default);

@@ -764,7 +764,7 @@ ID, отсутствующие ноды связей и неверные нап�
 | `Body End` | `BodyEndNodeViewModel` |
 | `Delay` | `DelayNodeViewModel` |
 | `Label` | `LabelNodeViewModel` |
-| `Write Register` | `ModbusWriteNodeViewModel` |
+| `Write Register`, `Write Register (verify retries v1)` | `ModbusWriteNodeViewModel` |
 | `Check Register Range` | `CheckRegisterRangeNodeViewModel` |
 | `Wait Until` | `WaitUntilNodeViewModel` |
 | `Operator Action` | `OperatorActionNodeViewModel` |
@@ -804,7 +804,7 @@ Deserializer также принимает часть русских и legacy-�
 | Delay | `milliseconds` |
 | Label | `text`, `labelWidth`, `labelHeight` |
 | Subtest | `name`, `description`, `isEnabled`, `stopOnError`, `runOnFailure`, `bodyGraph` |
-| Modbus | `slaveId`, `useCurrentSlaveId`, `address`, `value`, `verifyWrite`, `verifyDelayMs`, `min`, `max`, `expectedValue`, `durationMs`, `liveRead` |
+| Modbus | `slaveId`, `useCurrentSlaveId`, `address`, `value`, `verifyWrite`, `verifyDelayMs`, `verifyRetryCount`, `min`, `max`, `expectedValue`, `durationMs`, `liveRead` |
 | Selftest/HTTP | `url`, `timeoutMs`, `outputPrefix`, `readField`, `validationRules`, `baseUrl`, `endpoint`, `responseType`, `outputVariableName`, `failOnError` |
 | Variables | `variableName`, `leftVariableName`, `rightVariableName`, `comparisonType`, `failMessage`, `inclusive` |
 | Serial/MAC | `serverBaseUrl`, `deviceType`, `cpuIdVariableName`, `useFixedSerialNumber`, `fixedSerialNumber`, `serialVariableName`, `serialOffset`, `macPrefix`, `serialShortVariableName`, `macVariableName`, `batchPath`, `boardVersion` |
@@ -823,6 +823,12 @@ Deserializer также принимает часть русских и legacy-�
 миллисекундах перед первым чтением после успешной записи. Пауза действует
 при `verifyWrite: true`. Значение по умолчанию — 0, поле опускается при
 сохранении нулевого значения.
+
+Число дополнительных чтений хранится в `verifyRetryCount`. При значении 2
+сохраняется прежний тип `Write Register` без этого поля. Остальные значения,
+включая 0, сохраняются с типом `Write Register (verify retries v1)`, чтобы
+старая сборка не выполнила запись с другим числом проверок. В строках
+«Записи по устройствам» действует тот же формат.
 
 Для браузерного исполнения `Selftest Check` дополнительные JSON-поля не нужны:
 `timeoutMs` остаётся общим сроком ожидания DUT и тестовой страницы, а
