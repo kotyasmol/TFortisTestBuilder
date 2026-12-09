@@ -58,6 +58,8 @@ namespace TestBuilder.Services
                 ? JsonSerializer.Serialize(raw, JsonOptions)
                 : JsonSerializer.Serialize(source, JsonOptions);
 
+        private const string WriteRegistersLoopType = "Write Registers For Devices (v1)";
+        private const string CheckRegistersLoopType = "Check Registers For Devices (v1)";
         private const string TimedRepeatType = "For Slaves (timed v1)";
         private const string PerDeviceRepeatType = "For Slaves (per device v1)";
         private const string SelectedSlavesType = "For Slaves (selection v1)";
@@ -140,6 +142,8 @@ namespace TestBuilder.Services
             SendTestReportNodeViewModel n => RtlTestReport.IsEndpoint(n.Endpoint) ? RtlReportType : "Send Test Report",
             SubtestNodeViewModel { FailureOrder: not null } => "Subtest (cleanup order v1)",
             SubtestNodeViewModel => "Subtest",
+            WriteRegistersLoopNodeViewModel => WriteRegistersLoopType,
+            CheckRegistersLoopNodeViewModel => CheckRegistersLoopType,
             ForEachSlaveNodeViewModel { ShowRepeatOptions: true, UntilSuccess: true, RetryTimeoutSeconds: not null } => TimedRepeatType,
             ForEachSlaveNodeViewModel { RepeatPerDevice: true } => PerDeviceRepeatType,
             ForEachSlaveNodeViewModel { SelectedSlaveIds: not null } => SelectedSlavesType,
@@ -531,6 +535,11 @@ namespace TestBuilder.Services
                         n.RunOnFailure = s.RunOnFailure;
                         n.FailureOrder = s.FailureOrder;
                         n.BodyGraph = SerializeGraph(s.BodyGraph, s.BodyGraph.Title);
+                        break;
+
+                    case RegisterLoopNodeViewModel registers:
+                        n.SelectedSlaveIds = registers.DeviceIds.ToList();
+                        n.Body = SerializeGraph(registers.BodyGraph, registers.Title);
                         break;
 
                     case ForEachSlaveNodeViewModel f:
@@ -1227,6 +1236,7 @@ namespace TestBuilder.Services
                     "Check LED Color" => CheckLedColorNodeViewModel.FromOptions(n.CheckLedColor ?? new CheckLedColorOptions()),
                     "Subtest" or "SUBTEST" or "Подтест" or "Subtest (cleanup order v1)" => CreateSubtestNode(n, location),
 
+                    WriteRegistersLoopType or CheckRegistersLoopType => CreateRegisterLoop(n, type),
                     "For Slaves" or "For Slaves (repeat v1)" or SelectedSlavesType or PerDeviceRepeatType or TimedRepeatType or "Цикл For" => CreateForEachSlaveNode(n, location, type),
 
                     "Wait Until" or "Ожидание значения" => CreateWaitUntilNode(n, location),
@@ -1379,6 +1389,31 @@ namespace TestBuilder.Services
             node.RestoreSelections();
 
             return node;
+        }
+
+        private static NodeViewModel CreateRegisterLoop(NodeDto source, string type)
+        {
+            RegisterLoopNodeViewModel loop = type == WriteRegistersLoopType
+                ? new WriteRegistersLoopNodeViewModel() : new CheckRegistersLoopNodeViewModel();
+            try
+            {
+                if (source.Body != null && source.SelectedSlaveIds != null)
+                {
+                    DeserializeGraph(source.Body, loop.BodyGraph, isBodyGraph: true);
+                    if (loop.HasSupportedBody())
+                    {
+                        loop.DeviceTarget = new LoopTarget(source.SelectedSlaveIds.Distinct().Order().ToArray(), false, false);
+                        return loop;
+                    }
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // Keep incompatible register sequences available in the migration card.
+            }
+            loop.Dispose();
+            return new LegacyNodeViewModel(source, type, new NodeMigration(
+                "Список регистров или порядок действий отличается от поддерживаемого. Исходные параметры доступны для ручного переноса."));
         }
 
         private static ForEachSlaveNodeViewModel CreateForEachSlaveNode(NodeDto n, Point location, string type)

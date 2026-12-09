@@ -46,6 +46,7 @@ public partial class LoopFieldPicker : UserControl
                     "Address" => "Адрес регистра",
                     "Milliseconds" => "Задержка, мс",
                     "SelectedSlaveIds" => "Устройства цикла",
+                    "RegisterRows" => "Регистры",
                     "SelectedPrintFormat" => "Формат печати старого профиля",
                     "ReadAttempts" => "Число попыток",
                     "ReadIntervalMs" => "Пауза между чтениями, мс",

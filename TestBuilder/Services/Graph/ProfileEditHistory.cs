@@ -23,7 +23,7 @@ public sealed class ProfileEditHistory : IDisposable
         "FailOnTimeout", "FirmwarePath", "FixedSerialNumber", "ForceUpdate", "FromSlaveId", "IncludeAllVariables",
         "Inclusive", "InterPairDelayMs", "IntervalMs", "IsEnabled", "LabelHeight", "LabelModel", "LabelTemplate", "LabelSelection",
         "LabelWidth", "LeftVariableName", "LiveRead", "LocalIp", "LocalPort", "LocalReportsDirectory",
-        "LoopFields", "DeviceTarget", "UseLegacyTimeout", "BrowserSettleDelayMs", "PortsText", "DisabledPortsText",
+        "LoopFields", "DeviceTarget", "RegisterRows", "UseLegacyTimeout", "BrowserSettleDelayMs", "PortsText", "DisabledPortsText",
         "Location", "MacPrefix", "MacVariableName", "ManualMacAddress", "ManualSerialNumber", "Max",
         "MaxPortTestTimeMs", "Message", "InputVariable", "Milliseconds", "Min", "Mode", "Name",
         "ColorSelection", "NormalizeBandwidth", "OperatorName", "OutputPrefix", "OutputVariableName", "PacketSizeBytes", "PollAction",
@@ -99,7 +99,7 @@ public sealed class ProfileEditHistory : IDisposable
         state.Values[property] = value;
         if (Equals(old, value) || Manager.IsApplying || !_canEdit()) return;
         var now = DateTime.UtcNow;
-        if (property.Name is not (nameof(NodeViewModel.LoopFields) or nameof(ForEachSlaveNodeViewModel.DeviceTarget)) && _lastProperty != null &&
+        if (property.Name is not (nameof(NodeViewModel.LoopFields) or nameof(ForEachSlaveNodeViewModel.DeviceTarget) or nameof(RegisterLoopNodeViewModel.RegisterRows)) && _lastProperty != null &&
             ReferenceEquals(_lastProperty.Target, node) && _lastProperty.Property == property &&
             now - _lastChange < TimeSpan.FromMilliseconds(750) && !Manager.CanRedo)
             _lastProperty.NewValue = value;
@@ -108,9 +108,11 @@ public sealed class ProfileEditHistory : IDisposable
             _lastProperty = new PropertyEdit(node, property, old, value);
             // Undo an edit made on a loop card without opening the source graph.
             var current = _current();
-            var graph = current != state.Graph && node.LoopFields.Length > 0 &&
-                current.Nodes.OfType<ForEachSlaveNodeViewModel>().Any(loop => loop.LoopGroups.Any(group => group.Node == node))
-                ? current : state.Graph;
+            var editedOnCard = current != state.Graph && current.Nodes.OfType<ForEachSlaveNodeViewModel>().Any(loop =>
+                loop is RegisterLoopNodeViewModel registers && registers.BodyGraph.Nodes.Contains(node) ||
+                loop.LoopGroups.Any(group => group.Node == node || group.Node is RegisterLoopNodeViewModel projected &&
+                    group.Fields.Contains(nameof(RegisterLoopNodeViewModel.RegisterRows)) && projected.BodyGraph.Nodes.Contains(node)));
+            var graph = editedOnCard ? current : state.Graph;
             Manager.Record(new GraphEdit(_lastProperty, graph, _navigate, alreadyApplied: true));
         }
         _lastChange = now;

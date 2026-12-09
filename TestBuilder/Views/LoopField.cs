@@ -40,7 +40,7 @@ public sealed class LoopField : AvaloniaObject
         }
         if (card.Content is not StackPanel body) return;
         if (node.IsInsideLoop) body.Children.Insert(0, new LoopFieldPicker());
-        if (node is not ForEachSlaveNodeViewModel) return;
+        if (node is not ForEachSlaveNodeViewModel || node is RegisterLoopNodeViewModel) return;
 
         // Build the original editor once per selected node, without its Nodify
         // shell. This keeps converters, lists, validation and conditional sections.

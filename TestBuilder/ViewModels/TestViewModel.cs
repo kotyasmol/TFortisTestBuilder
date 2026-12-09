@@ -208,6 +208,8 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
         new LabelNodeViewModel(),
         new SubtestNodeViewModel(),
         new ForEachSlaveNodeViewModel { SelectedSlaveIds = [] },
+        new WriteRegistersLoopNodeViewModel(),
+        new CheckRegistersLoopNodeViewModel(),
         new WaitUntilNodeViewModel(),
         new OperatorActionNodeViewModel()
     };
@@ -398,6 +400,8 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
 
         AvailableNodeCategories.Add(new NodePaletteCategoryViewModel(
             "Modbus",
+            Find("Запись по устройствам"),
+            Find("Проверка по устройствам"),
             Find("Запись регистра"),
             Find("Проверка диапазона"),
             Find("Ожидание значения")));
@@ -755,7 +759,7 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
     private void OpenCompositeNodeBody(NodeViewModel? node)
     {
         if (!CheckEditorInputs()) return;
-        if (node is not ICompositeNodeViewModel composite)
+        if (node is RegisterLoopNodeViewModel || node is not ICompositeNodeViewModel composite)
             return;
 
         if (node is CompositeNodeViewModel compositeNode)
@@ -2269,6 +2273,8 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
             "Send Test Report" => new SendTestReportNodeViewModel { Location = location },
             "Метка" => new LabelNodeViewModel { Location = location },
             "Подтест" => new SubtestNodeViewModel { Location = location },
+            "Запись по устройствам" => new WriteRegistersLoopNodeViewModel { Location = location },
+            "Проверка по устройствам" => new CheckRegistersLoopNodeViewModel { Location = location },
             "Цикл For" => new ForEachSlaveNodeViewModel { Location = location, SelectedSlaveIds = [] },
             "Ожидание значения" => new WaitUntilNodeViewModel { Location = location },
             "Действие оператора" => new OperatorActionNodeViewModel { Location = location },

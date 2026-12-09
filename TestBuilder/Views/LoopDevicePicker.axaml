@@ -80,7 +80,7 @@
       <TextBlock Grid.Column="1" Text="{Binding DeviceSource}" IsVisible="{Binding HasAvailableDevices}"
                  Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" VerticalAlignment="Center" />
     </Grid>
-    <Border CornerRadius="9" Padding="3" Background="{DynamicResource SurfaceMutedBrush}"
+    <Border IsVisible="{Binding ShowDeviceModes}" CornerRadius="9" Padding="3" Background="{DynamicResource SurfaceMutedBrush}"
             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
       <Grid ColumnDefinitions="45*,55*">
         <Button Classes="mode" Classes.active="{Binding IsSingleDevice}" Content="Одно устройство"

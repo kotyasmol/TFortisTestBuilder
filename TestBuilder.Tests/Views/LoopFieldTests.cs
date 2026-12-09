@@ -123,7 +123,7 @@ public class LoopFieldTests
         try
         {
             registry.NotifyConnected(false);
-            var loop = (ForEachSlaveNodeViewModel)vm.AvailableNodes.OfType<ForEachSlaveNodeViewModel>().Single().Clone();
+            var loop = (ForEachSlaveNodeViewModel)vm.AvailableNodes.Single(n => n.GetType() == typeof(ForEachSlaveNodeViewModel)).Clone();
             loop.Location = new Point(180, 90);
             loop.BodyGraph.Nodes.Add(new CheckRegisterRangeNodeViewModel
                 { CustomName = "Питание", UseCurrentSlaveId = true, LoopFields = ["Min", "Max"], Min = 10, Max = 20 });
@@ -503,6 +503,44 @@ public class LoopFieldTests
         Layout(window);
         Assert.False(verify.IsEffectivelyEnabled);
         Assert.False(delay.IsEffectivelyEnabled);
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task RegisterListCanBeEditedAndUndoneOnItsCard(bool write) => InEditor((vm, view, window) =>
+    {
+        var title = write ? "Запись по устройствам" : "Проверка по устройствам";
+        vm.AddNodeAtLocation(title, new Point(40, 40));
+        var loop = Assert.Single(vm.Nodes.OfType<RegisterLoopNodeViewModel>());
+        Layout(window);
+        var editor = Assert.Single(view.GetVisualDescendants().OfType<RegisterRowsEditor>());
+        var add = editor.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, loop.AddRowCaption));
+        Click(window, add);
+        var row = Assert.Single(loop.RegisterRows);
+        var inputs = editor.GetVisualDescendants().OfType<NumericUpDown>().ToArray();
+        NumericUpDown Field(string label) => inputs.Single(c => Avalonia.Automation.AutomationProperties.GetName(c) == label);
+        Field("Адрес регистра").Value = 120;
+        Field(write ? "Значение для записи" : "Минимум").Value = 10;
+        if (!write) Field("Максимум").Value = 20;
+        vm.UndoCommand.Execute(null);
+        Assert.Same(vm.RootGraph, vm.CurrentGraph);
+        if (row is CheckRegisterRangeNodeViewModel check) { Assert.Equal(120, check.Address); Assert.Equal(0, check.Max); }
+        else { var w = Assert.IsType<ModbusWriteNodeViewModel>(row); Assert.Equal(120, w.Address); Assert.Equal(0, w.Value); }
+        vm.RedoCommand.Execute(null);
+        Layout(window);
+        var remove = editor.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Удалить"));
+        Click(window, remove);
+        Assert.Empty(loop.RegisterRows);
+        vm.UndoCommand.Execute(null);
+        Assert.Same(row, Assert.Single(loop.RegisterRows));
+        Assert.True(loop.HasSupportedBody());
+        Layout(window);
+        Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), b => Equals(b.Content, "Редактировать тело") && b.IsEffectivelyVisible);
+        vm.IsTestRunning = true;
+        Layout(window);
+        Assert.False(editor.IsEffectivelyEnabled);
+        vm.IsTestRunning = false;
     });
 
     [Fact]

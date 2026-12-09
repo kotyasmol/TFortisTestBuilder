@@ -177,7 +177,9 @@ public partial class ForEachSlaveNodeViewModel
         if (HasSelection) SetMultipleIds([]);
     }
 
-    internal void ValidateDeviceSelection()
+    public bool ShowDeviceModes => this is not RegisterLoopNodeViewModel;
+
+    internal virtual void ValidateDeviceSelection()
     {
         ValidateRepeats();
         if (RepeatOnSameSlave) return;

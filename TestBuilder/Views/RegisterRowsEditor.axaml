@@ -1,0 +1,78 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:step="using:TestBuilder.ViewModels.StepVM"
+             xmlns:views="using:TestBuilder.Views"
+             xmlns:conv="using:TestBuilder.Converters"
+             x:Class="TestBuilder.Views.RegisterRowsEditor" x:DataType="step:RegisterLoopNodeViewModel">
+  <UserControl.Resources>
+    <conv:RussianUiTextConverter x:Key="OptionText" />
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="NumericUpDown"><Setter Property="ShowButtonSpinner" Value="False" />
+      <Setter Property="FormatString" Value="0" /><Setter Property="ParsingNumberStyle" Value="Integer" />
+      <Setter Property="Increment" Value="1" /></Style>
+    <Style Selector="TextBlock.caption"><Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="FontSize" Value="12" /></Style>
+  </UserControl.Styles>
+  <StackPanel Spacing="6">
+    <ItemsControl ItemsSource="{Binding RegisterRows}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:CompileBindings="False">
+          <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="7" Padding="8" Margin="0,0,0,5">
+            <StackPanel Spacing="5">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding SelectedRegister.Name, TargetNullValue=Регистр, FallbackValue=Регистр}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RegisterDescription}"
+                           VerticalAlignment="Center" FontWeight="SemiBold" />
+                <Button Grid.Column="1" Content="Удалить" FontSize="12" Classes="ghost" Padding="6,2"
+                        AutomationProperties.Name="Удалить строку регистра"
+                        Command="{Binding DataContext.RemoveRegisterCommand, RelativeSource={RelativeSource AncestorType=views:RegisterRowsEditor}}" CommandParameter="{Binding}"/>
+              </Grid>
+              <Grid ColumnDefinitions="*,8,100" RowDefinitions="Auto,Auto">
+                <TextBlock Classes="caption" Text="Тип регистра" />
+                <TextBlock Grid.Column="2" Classes="caption" Text="Адрес" />
+                <ComboBox Grid.Row="1" HorizontalAlignment="Stretch" ItemsSource="{Binding RegisterAreas}"
+                          SelectedItem="{Binding RegisterArea, Mode=TwoWay}" AutomationProperties.Name="Тип регистра">
+                  <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={StaticResource OptionText}}" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+                <Grid Grid.Column="2" Grid.Row="1" ColumnDefinitions="*,Auto">
+                  <NumericUpDown Value="{Binding Address, Mode=TwoWay}" Minimum="0" Maximum="65535" AutomationProperties.Name="Адрес регистра" />
+                  <Button Grid.Column="1" IsVisible="{Binding ShowRegisterSelector}" Content="⌄" Padding="5,0"
+                          ToolTip.Tip="Выбрать регистр по названию" AutomationProperties.Name="Выбрать регистр по названию">
+                    <Button.Flyout>
+                      <Flyout><ListBox ItemsSource="{Binding AvailableRegisters}" SelectedItem="{Binding SelectedRegister, Mode=TwoWay}" MaxHeight="220" MaxWidth="340" /></Flyout>
+                    </Button.Flyout>
+                  </Button>
+                </Grid>
+              </Grid>
+              <ContentControl Content="{Binding}" HorizontalContentAlignment="Stretch">
+                <ContentControl.DataTemplates>
+                  <DataTemplate DataType="step:ModbusWriteNodeViewModel" x:DataType="step:ModbusWriteNodeViewModel">
+                    <StackPanel Spacing="5">
+                      <Grid ColumnDefinitions="*,100">
+                        <TextBlock Text="Значение" VerticalAlignment="Center" />
+                        <NumericUpDown Grid.Column="1" Value="{Binding Value, Mode=TwoWay}" Minimum="0" Maximum="65535" AutomationProperties.Name="Значение для записи" />
+                      </Grid>
+                      <CheckBox Content="Проверить запись" IsChecked="{Binding VerifyWrite}" />
+                      <Grid IsVisible="{Binding VerifyWrite}" ColumnDefinitions="*,100">
+                        <TextBlock Text="Пауза до проверки, мс" VerticalAlignment="Center" />
+                        <NumericUpDown Grid.Column="1" Value="{Binding VerifyDelayMs, Mode=TwoWay}" Minimum="0" Maximum="2147483647" AutomationProperties.Name="Пауза до проверки записи, мс" />
+                      </Grid>
+                    </StackPanel>
+                  </DataTemplate>
+                  <DataTemplate DataType="step:CheckRegisterRangeNodeViewModel" x:DataType="step:CheckRegisterRangeNodeViewModel">
+                    <Grid ColumnDefinitions="*,8,*" RowDefinitions="Auto,Auto">
+                      <TextBlock Classes="caption" Text="Минимум" /><TextBlock Grid.Column="2" Classes="caption" Text="Максимум" />
+                      <NumericUpDown Grid.Row="1" Value="{Binding Min, Mode=TwoWay}" Minimum="-2147483648" Maximum="2147483647" AutomationProperties.Name="Минимум" />
+                      <NumericUpDown Grid.Row="1" Grid.Column="2" Value="{Binding Max, Mode=TwoWay}" Minimum="-2147483648" Maximum="2147483647" AutomationProperties.Name="Максимум" />
+                    </Grid>
+                  </DataTemplate>
+                </ContentControl.DataTemplates>
+              </ContentControl>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <Button Content="{Binding AddRowCaption}" Command="{Binding AddRegisterCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+  </StackPanel>
+</UserControl>
