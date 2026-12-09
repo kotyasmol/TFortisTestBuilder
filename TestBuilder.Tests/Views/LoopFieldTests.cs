@@ -113,6 +113,43 @@ public class LoopFieldTests
         Assert.Equal(new byte[] { 3, 7 }, multiple.DeviceIds);
     });
 
+    [Theory]
+    [InlineData("Цикл For")]
+    [InlineData("Запись по устройствам")]
+    [InlineData("Проверка по устройствам")]
+    public Task CardFitsEveryDeviceRowAsHardwareChanges(string nodeType) => InEditor((vm, view, window) =>
+    {
+        vm.AddNodeAtLocation(nodeType, new Point(40, 40));
+        var loop = Assert.Single(vm.Nodes.OfType<ForEachSlaveNodeViewModel>());
+        loop.ChooseMultipleDevicesCommand.Execute(null);
+
+        double HeightWithDevices(int count)
+        {
+            var devices = Enumerable.Range(1, count).Select(id => new DeviceDefinition
+            {
+                SlaveId = (byte)id,
+                Name = $"Модуль {id}",
+                Registers = [new RegisterDefinition { Address = 100 }]
+            }).ToList();
+            vm.ApplyHardware(new HardwareConfiguration { Devices = devices });
+            Layout(window);
+            var picker = Assert.Single(view.GetVisualDescendants().OfType<LoopDevicePicker>());
+            var card = picker.GetVisualAncestors().OfType<Nodify.Node>().First();
+            var rows = picker.GetVisualDescendants().OfType<ToggleButton>()
+                .Where(button => button.DataContext is LoopDeviceRow && button.IsEffectivelyVisible).ToArray();
+            Assert.Equal(count, rows.Length);
+            var last = rows.Single(button => ((LoopDeviceRow)button.DataContext!).Id == count);
+            var bottom = last.TranslatePoint(new Point(0, last.Bounds.Height), card)!.Value.Y;
+            var selectAll = picker.GetVisualDescendants().OfType<Button>().Single(button => button.Command == loop.SelectAllDevicesCommand);
+            Assert.InRange(bottom, 1, selectAll.TranslatePoint(default, card)!.Value.Y);
+            return card.Bounds.Height;
+        }
+
+        var initialHeight = HeightWithDevices(8);
+        Assert.True(HeightWithDevices(14) > initialHeight);
+        Assert.Equal(initialHeight, HeightWithDevices(8));
+    });
+
     [Fact]
     public Task DeviceSwitchesFollowTheStandAndProfileWithoutChangingSelection() => InEditor((vm, view, window) =>
     {
@@ -297,11 +334,9 @@ public class LoopFieldTests
             vm.ApplyHardware(new HardwareConfiguration { Devices = Enumerable.Range(1, 24)
                 .Select(id => Device((byte)id, $"Нагрузка № {id}")).ToList() });
             Layout(window);
-            var scroll = picker.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.IsEffectivelyVisible);
-            var point = scroll.TranslatePoint(new Point(80, 60), window)!.Value;
-            window.MouseWheel(point, new Vector(0, -3));
+            Assert.DoesNotContain(Switch(24).GetVisualAncestors().TakeWhile(v => v != picker), v => v is ScrollViewer);
+            view.GetVisualDescendants().OfType<Nodify.NodifyEditor>().Single().FitToScreen();
             Layout(window);
-            Assert.True(scroll.Offset.Y > 0);
             Click(window, Switch(24));
             Assert.Equal(new byte[] { 24 }, loop.DeviceIds);
         }
