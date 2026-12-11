@@ -83,21 +83,8 @@ public sealed record ReportTemplate
     internal IReadOnlyList<TestReportEntry> Project(
         TestContext context, IReadOnlyList<TestReportEntry> entries, string testType, string reportVariableName)
     {
-        var projected = new List<TestReportEntry>();
-        var typeEntry = new TestReportEntry(ReportField.TestTypeLabel, true, testType);
-        if (!Fields.Any(field => field.Source == ReportSourceKind.TestType))
-            projected.Add(typeEntry);
-
-        foreach (var field in Fields)
+        return ProjectRows(entries, testType, field =>
         {
-            if (field.Source == ReportSourceKind.TestType)
-            {
-                projected.Add(typeEntry);
-                continue;
-            }
-
-            if (!field.Enabled) continue;
-
             var key = field.Key.Trim();
             var (value, status) = field.Source switch
             {
@@ -107,7 +94,24 @@ public sealed record ReportTemplate
                 _ => (null, null)
             };
 
-            if (value != null && field.FormatEntry(value, status) is { } entry)
+            return value == null ? null : field.FormatEntry(value, status);
+        });
+    }
+
+    // Preview and execution must agree on ordering, replacements and hidden automatic rows.
+    internal IReadOnlyList<TestReportEntry> ProjectRows(IReadOnlyList<TestReportEntry> entries, string testType,
+        Func<ReportField, TestReportEntry?> resolve)
+    {
+        var projected = new List<TestReportEntry>();
+        var typeEntry = new TestReportEntry(ReportField.TestTypeLabel, true, testType);
+        if (!Fields.Any(field => field.Source == ReportSourceKind.TestType))
+            projected.Add(typeEntry);
+
+        foreach (var field in Fields)
+        {
+            if (field.Source == ReportSourceKind.TestType)
+                projected.Add(typeEntry);
+            else if (field.Enabled && resolve(field) is { } entry)
                 projected.Add(entry);
         }
 
@@ -121,7 +125,7 @@ public sealed record ReportTemplate
         TestReportEntry typeEntry)
     {
         var explicitEntryKeys = Fields.Where(field => field.Source == ReportSourceKind.Entry)
-            .Select(field => field.Key.Trim()).ToHashSet(StringComparer.Ordinal);
+            .Select(field => field.Key?.Trim() ?? "").ToHashSet(StringComparer.Ordinal);
         var excludedLabels = new HashSet<string>(ServiceLabels, StringComparer.OrdinalIgnoreCase);
         excludedLabels.UnionWith(Fields.Where(field => field.Enabled).Select(field => field.DisplayLabel));
         excludedLabels.UnionWith(projected.Select(entry => ReportField.SanitizeWireText(entry.Name)));

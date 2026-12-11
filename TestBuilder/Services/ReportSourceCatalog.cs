@@ -36,7 +36,7 @@ internal static class ReportSourceCatalog
     }
 
     public static IReadOnlyList<string> Collect(GraphWorkspaceViewModel root, ReportSourceKind source,
-        IEnumerable<string>? observedNames = null)
+        IEnumerable<string>? observedNames = null, ReportPreviewSources? preview = null)
     {
         if (source == ReportSourceKind.TestType) return Array.Empty<string>();
 
@@ -48,18 +48,22 @@ internal static class ReportSourceCatalog
         var dataTestAddresses = new HashSet<string>(StringComparer.Ordinal);
         var hasSelftest = false;
 
-        void Visit(GraphWorkspaceViewModel graph, IReadOnlyList<byte> slaves)
+        void Visit(GraphWorkspaceViewModel graph, IReadOnlyList<byte> slaves, string graphPath)
         {
             if (!path.Add(graph)) return;
             foreach (var node in graph.Nodes)
             {
+                if (preview != null && node is SubtestNodeViewModel { IsEnabled: false }) continue;
                 switch (node)
                 {
                     case SubtestNodeViewModel subtest:
-                        entries.Add(subtest.Name);
+                        AddEntry(subtest.Name, $"Итог подтеста · {graphPath}");
                         break;
                     case CheckRegisterRangeNodeViewModel register:
-                        entries.Add(register.ReportName);
+                        AddEntry(register.ReportName, $"{graphPath} · регистр {register.Address}, допуск {register.Min}…{register.Max}");
+                        if (register.UseCurrentSlaveId && register.Address is 1402 or 1403)
+                            foreach (var slave in slaves)
+                                AddEntry($"напряжение PoE {(register.Address == 1402 ? "A" : "B")}, устройство {slave}", graphPath);
                         Capture(register.ResultVariableName, register.UseCurrentSlaveId ? slaves : new[] { register.SlaveId });
                         break;
                     case CheckVariableEqualityNodeViewModel equality:
@@ -68,19 +72,29 @@ internal static class ReportSourceCatalog
                     case CompareVariablesNodeViewModel comparison:
                         Capture(comparison.ResultVariableName, slaves);
                         break;
+                    case CheckLedColorNodeViewModel led:
+                        AddEntry("Цвет " + led.OutputPrefix, graphPath);
+                        AddStatus(led.OutputPrefix + ".Passed");
+                        variables.Add(led.OutputPrefix + ".Values");
+                        break;
                     case WaitVariableUntilNodeViewModel wait:
-                        entries.Add(wait.ReportName);
+                        hasSelftest |= string.Equals(wait.PollAction, "SelftestSnapshot", StringComparison.OrdinalIgnoreCase);
+                        AddEntry(wait.ReportName, $"Ожидание значения · {graphPath}");
                         Capture(wait.ResultVariableName, slaves);
                         break;
                     case RunDataTestNodeViewModel dataTest:
-                        AddDataTest(dataTest);
+                        AddDataTest(dataTest, graphPath);
+                        break;
+                    case SendTestReportNodeViewModel send:
+                        preview?.Senders.Add(send);
                         break;
                     case BuildTestReportNodeViewModel build:
+                        preview?.Builders.Add(($"{graphPath} / {build.DisplayTitle}", build));
                         reportOutputs.Add(string.IsNullOrWhiteSpace(build.ReportVariableName)
                             ? "TestReportText" : build.ReportVariableName.Trim());
                         break;
                     case SelfTestCheckNodeViewModel { IsReadingField: false }:
-                        AddSelftest();
+                        hasSelftest = true;
                         break;
                     case ReadHttpVariableNodeViewModel read:
                         variables.Add(read.OutputVariableName);
@@ -88,7 +102,7 @@ internal static class ReportSourceCatalog
                             statuses.Add(read.OutputVariableName);
                         break;
                     case PrintLabelNodeViewModel:
-                        entries.Add("Печать этикеток");
+                        AddEntry("Печать этикеток", graphPath);
                         AddStatus("PrintLabel.Success");
                         break;
                     case SetProMacNodeViewModel or SetPswMacNodeViewModel:
@@ -98,12 +112,20 @@ internal static class ReportSourceCatalog
 
                 if (node is ForEachSlaveNodeViewModel { RepeatOnSameSlave: false } loop)
                 {
-                    Visit(loop.BodyGraph, loop.DeviceIds);
+                    Visit(loop.BodyGraph, loop.DeviceIds, $"{graphPath} / {loop.DisplayTitle}");
                 }
                 else if (node is ICompositeNodeViewModel composite)
-                    Visit(composite.BodyGraph, slaves);
+                    Visit(composite.BodyGraph, slaves, $"{graphPath} / {node.DisplayTitle}");
             }
             path.Remove(graph);
+        }
+
+        void AddEntry(string? name, string detail)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return;
+            name = name.Trim();
+            entries.Add(name);
+            preview?.Entries.Add(new TestReportEntry(name, true, detail));
         }
 
         void Capture(string prefix, IReadOnlyList<byte> slaves)
@@ -131,16 +153,19 @@ internal static class ReportSourceCatalog
             statuses.Add(key);
         }
 
-        void AddDataTest(RunDataTestNodeViewModel node)
+        void AddDataTest(RunDataTestNodeViewModel node, string graphPath)
         {
             var prefix = string.IsNullOrWhiteSpace(node.OutputVariableName) ? "DataTest" : node.OutputVariableName.Trim();
             AddStatus(prefix + ".Passed");
             if (string.IsNullOrWhiteSpace(node.PortsText)) return; // A newly added draft may not have its pairs yet.
-            var ports = node.ParsePorts().ToArray();
+            DataTestPortConfig[] ports;
+            try { ports = node.ParsePorts().ToArray(); }
+            catch (InvalidOperationException) { return; } // A profile may be open for repair.
+
             foreach (var port in ports) { dataTestAddresses.Add(port.InIp); dataTestAddresses.Add(port.OutIp); }
             for (var i = 0; i < ports.Length; i++)
             {
-                entries.Add("Передача данных " + ports[i].Name);
+                AddEntry("Передача данных " + ports[i].Name, graphPath);
                 var port = prefix + ".Port" + i.ToString(CultureInfo.InvariantCulture);
                 AddStatus(port + ".Passed");
                 variables.Add(port + ".ActualTxMbps");
@@ -149,24 +174,20 @@ internal static class ReportSourceCatalog
             }
         }
 
-        void AddSelftest()
-        {
-            hasSelftest = true;
-            entries.UnionWith(ProductionReportFields.SourceNames);
-        }
-
-        Visit(root, Array.Empty<byte>());
+        Visit(root, Array.Empty<byte>(), root.Title);
         if (hasSelftest)
         {
+            const string selftest = "При наличии на тестовой странице";
+            foreach (var name in ProductionReportFields.SourceNames) AddEntry(name, selftest);
             // Retain the legacy suggestions when no port plan is present,
             // and expose all ports represented by the profile's DataTest pairs.
             for (var i = 0; i < Math.Max(10, dataTestAddresses.Count); i++)
             {
-                entries.Add($"link_{i}");
-                entries.Add($"poe_a_st_{i}");
-                entries.Add($"poe_a_v_{i}");
-                entries.Add($"poe_a_c_{i}");
-                entries.Add($"присутствие SFP{i + 1}");
+                AddEntry($"link_{i}", selftest);
+                AddEntry($"poe_a_st_{i}", selftest);
+                AddEntry($"poe_a_v_{i}", selftest);
+                AddEntry($"poe_a_c_{i}", selftest);
+                AddEntry($"присутствие SFP{i + 1}", selftest);
             }
         }
 

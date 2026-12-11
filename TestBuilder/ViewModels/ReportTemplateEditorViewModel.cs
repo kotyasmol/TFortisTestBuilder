@@ -5,13 +5,31 @@ using System.ComponentModel;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using TestBuilder.Domain.Execution;
+using TestBuilder.Services;
 
 namespace TestBuilder.ViewModels;
 
 public partial class ReportTemplateEditorViewModel : ObservableObject
 {
     private static readonly ReportField TestTypeField = new() { Source = ReportSourceKind.TestType };
-    private static readonly TestReportEntry[] NoPreview = [];
+    private readonly IReadOnlyList<TestReportEntry> _automaticEntries;
+    public ReportPreviewTarget[] PreviewTargets { get; }
+    public bool CanChooseTarget => PreviewTargets.Length > 1;
+    private ReportPreviewTarget _previewTarget;
+    public ReportPreviewTarget PreviewTarget
+    {
+        get => _previewTarget;
+        set
+        {
+            if (value == null || !SetProperty(ref _previewTarget, value)) return;
+            OnPropertyChanged(nameof(WireFields));
+            RefreshPreview();
+        }
+    }
+
+    public string WireFields => PreviewTarget.Rtl
+        ? "JSON RTL · result: deviceSerial, deviceType, deviceIdent, standName, testTime, isFull, isSuccess, userId, testId, specialDeviceType, hwVersion. Строки ниже передаются в subTests (name, isSuccess, additionalInfo). Поля запроса: sessId, isPswDevice."
+        : $"Текстовый отчёт · test_result (итог), stand_id (стенд), serial_num ({PreviewTarget.SerialVariable}), session (при запуске с сессией). Формат строки: имя=результат=значение.";
 
     public ObservableCollection<ReportFieldEditorViewModel> Rows { get; } = new();
     public bool HasSelection => SelectedRow != null;
@@ -28,7 +46,20 @@ public partial class ReportTemplateEditorViewModel : ObservableObject
     [ObservableProperty] private bool includeAutomaticEntries;
     [ObservableProperty] private ReportFieldEditorViewModel? selectedRow;
     [ObservableProperty] private string error = "";
-    [ObservableProperty] private IReadOnlyList<TestReportEntry> preview = NoPreview;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(VisiblePreview))]
+    private IReadOnlyList<TestReportEntry> preview = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(VisiblePreview))]
+    private string previewSearch = "";
+    public IReadOnlyList<TestReportEntry> VisiblePreview
+    {
+        get
+        {
+            var query = PreviewSearch?.Trim();
+            if (string.IsNullOrEmpty(query)) return Preview;
+            return Preview.Where(row => row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                row.Value.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        }
+    }
     [ObservableProperty] private string variableSearch = "";
     [ObservableProperty] private IReadOnlyList<ReportVariableChoiceViewModel> visibleVariables = [];
 
@@ -41,7 +72,15 @@ public partial class ReportTemplateEditorViewModel : ObservableObject
     public ReportTemplateEditorViewModel(ReportTemplate? source,
         Func<ReportSourceKind, IReadOnlyList<string>>? getKnownKeys = null,
         bool initiallyIncludeKnownVariables = false)
+        : this(source, getKnownKeys, initiallyIncludeKnownVariables, new ReportPreviewSources(), null) { }
+
+    internal ReportTemplateEditorViewModel(ReportTemplate? source,
+        Func<ReportSourceKind, IReadOnlyList<string>>? getKnownKeys, bool initiallyIncludeKnownVariables,
+        ReportPreviewSources sources, RtlReportSettings? rtl)
     {
+        _automaticEntries = sources.Entries;
+        PreviewTargets = sources.Targets(rtl);
+        _previewTarget = PreviewTargets[0];
         _getKnownKeys = getKnownKeys ?? (_ => []);
         _knownVariableKeys = _getKnownKeys(ReportSourceKind.Variable);
         useTemplate = source != null;
@@ -218,19 +257,25 @@ public partial class ReportTemplateEditorViewModel : ObservableObject
 
     private void RefreshPreview()
     {
-        if (!UseTemplate)
+        if (UseTemplate)
         {
-            Preview = NoPreview;
+            var template = new ReportTemplate
+            {
+                Fields = Rows.Select(row => row.ToField()).ToArray(),
+                IncludeAutomaticEntries = IncludeAutomaticEntries
+            };
+            Preview = template.ProjectRows(_automaticEntries, PreviewTarget.TestType, field => field.GetPreview());
             return;
         }
 
-        var preview = new List<TestReportEntry>();
-        if (CanAddTestType) preview.Add(TestTypeField.GetPreview());
-        preview.AddRange(Rows
-            .Where(row => row.Enabled || row.IsTestType)
-            .Select(row => row.ToField().GetPreview()));
-        Preview = preview;
+        var rows = new List<TestReportEntry> { new(ReportField.TestTypeLabel, true, PreviewTarget.TestType) };
+        rows.AddRange(_automaticEntries);
+        if (PreviewTarget.IncludeVariables)
+            rows.AddRange(_knownVariableKeys.Select(key => new TestReportEntry(key, true, "Переменная прогона")));
+        Preview = rows;
     }
+
+    partial void OnIncludeAutomaticEntriesChanged(bool value) => RefreshPreview();
 
     private void RefreshSelection()
     {

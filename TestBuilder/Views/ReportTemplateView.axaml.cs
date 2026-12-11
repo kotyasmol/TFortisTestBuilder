@@ -16,9 +16,20 @@ public partial class ReportTemplateView : WorkspacePage
     {
         InitializeComponent();
         DataContext = draft;
+        if (draft.UseTemplate) DetailsTabs.SelectedItem = ServerPreviewTab;
     }
 
     private ReportTemplateEditorViewModel Draft => (ReportTemplateEditorViewModel)DataContext!;
+
+    private void OnSelectField(object? sender, SelectionChangedEventArgs e)
+    {
+        if (IsLoaded && Draft.SelectedRow != null) DetailsTabs.SelectedItem = FieldSettingsTab;
+    }
+
+    private void OnTapField(object? sender, Avalonia.Input.TappedEventArgs e)
+    {
+        if (Draft.SelectedRow != null) DetailsTabs.SelectedItem = FieldSettingsTab;
+    }
 
     private void OnToggleTemplate(object? sender, RoutedEventArgs e)
     {

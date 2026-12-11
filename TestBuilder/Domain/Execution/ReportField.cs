@@ -51,17 +51,25 @@ public sealed record ReportField
 
     public TestReportEntry GetPreview()
     {
-        if (Source == ReportSourceKind.TestType)
-            return new TestReportEntry(TestTypeLabel, true, "production");
-
-        var example = Format switch
+        var source = Source switch
         {
-            ReportValueFormat.BooleanText or ReportValueFormat.BooleanNumber => "true",
-            ReportValueFormat.FixedSix => "15.075",
-            ReportValueFormat.PoeMillivolts => "55163",
-            _ => "пример значения"
+            ReportSourceKind.Variable => $"Переменная {Key}",
+            ReportSourceKind.AllPassed => $"Результаты проверок: {Key}",
+            ReportSourceKind.Entry => $"Последняя строка «{Key}»",
+            _ => "Из ноды формирования отчёта"
         };
-        return FormatEntry(example, true) ?? new TestReportEntry(DisplayLabel, true, example);
+        if (Source == ReportSourceKind.Variable && !string.IsNullOrWhiteSpace(StatusKey))
+            source += $" · результат {StatusKey}";
+
+        var format = Format switch
+        {
+            ReportValueFormat.BooleanText => "true / false",
+            ReportValueFormat.BooleanNumber => "1 / 0",
+            ReportValueFormat.FixedSix => "6 знаков после точки",
+            ReportValueFormat.PoeMillivolts => "напряжение PoE в мВ",
+            _ => ""
+        };
+        return new TestReportEntry(DisplayLabel, true, format.Length == 0 ? source : $"{source} · {format}");
     }
 
     internal TestReportEntry? FormatEntry(string value, bool? status)

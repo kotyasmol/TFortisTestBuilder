@@ -8,6 +8,8 @@ using Avalonia.VisualTree;
 using TestBuilder.Domain.Execution;
 using TestBuilder.Domain.Modbus;
 using TestBuilder.Services.Modbus;
+using TestBuilder.Services;
+using TestBuilder.ViewModels.StepVM;
 using TestBuilder.Tests.ProfileActions;
 using TestBuilder.ViewModels;
 using TestBuilder.Views;
@@ -18,6 +20,87 @@ namespace TestBuilder.Tests.Views;
 [Collection("Graph editor UI")]
 public class ReportTemplateEditorTests
 {
+    [Fact]
+    public async Task AutomaticPreviewShowsRepeatedBoardMeasurementsWithoutChangingTheProfile()
+    {
+        using var session = HeadlessUnitTestSession.StartNew(typeof(GraphEditorViewTests));
+        await session.Dispatch<bool>(async () =>
+        {
+            using var bus = new ModbusService();
+            using var vm = new TestViewModel(bus, new SlaveManager(bus));
+            ProfileActionTests.LoadEmpty(vm);
+            vm.IsOperatorView = false;
+            var board = new SubtestNodeViewModel { Name = "Проверка LINK" };
+            foreach (var min in new[] { 1000, 3250 })
+                board.BodyGraph.Nodes.Add(new CheckRegisterRangeNodeViewModel
+                    { Address = 2657, Min = min, Max = min + 100, ReportName = "LED_LINK8" });
+            vm.RootGraph.Nodes.Add(board);
+            var disabled = new SubtestNodeViewModel { IsEnabled = false, Name = "Выключен" };
+            disabled.BodyGraph.Nodes.Add(new CheckRegisterRangeNodeViewModel { ReportName = "Скрытый замер" });
+            vm.RootGraph.Nodes.Add(disabled);
+
+            var owner = new Window { Width = 1200, Height = 680 };
+            try
+            {
+                owner.Show();
+                var edit = vm.ConfigureReportTemplateAsync(owner);
+                var dialog = Assert.IsType<ReportTemplateView>(owner.OpenPages().Single());
+                Layout(dialog);
+                var list = dialog.GetVisualDescendants().OfType<ListBox>().Single(box =>
+                    box.IsEffectivelyVisible && AutomationProperties.GetName(box) == "Предпросмотр отчёта");
+                var rows = list.Items.Cast<TestReportEntry>().ToArray();
+                var link = rows.Where(row => row.Name == "LED_LINK8").ToArray();
+                Assert.Equal(2, link.Length);
+                Assert.Contains("2657, допуск 1000…1100", link[0].Value);
+                Assert.Contains("3250…3350", link[1].Value);
+                Assert.DoesNotContain(rows, row => row.Name == "Скрытый замер");
+                var draft = Assert.IsType<ReportTemplateEditorViewModel>(dialog.DataContext);
+                Assert.Contains("нет нод формирования и отправки", draft.PreviewTarget.Delivery);
+                draft.PreviewSearch = "2657";
+                Assert.Equal(2, list.ItemCount);
+                draft.PreviewSearch = "";
+                Capture(dialog, "report-preview-board.png");
+
+                draft.UseTemplate = true;
+                draft.IncludeAutomaticEntries = false;
+                Assert.Single(draft.Preview);
+                draft.IncludeAutomaticEntries = true;
+                Assert.Equal(2, draft.Preview.Count(row => row.Name == "LED_LINK8"));
+                draft.AddRow();
+                draft.SelectedRow!.Source = ReportSourceKind.Entry;
+                draft.SelectedRow.Key = "LED_LINK8";
+                draft.SelectedRow.Label = "LINK после сброса";
+                Assert.DoesNotContain(draft.Preview, row => row.Name == "LED_LINK8");
+                Assert.Contains(draft.Preview, row => row.Name == "LINK после сброса");
+                draft.UseTemplate = false;
+                Click(dialog, FindButton(dialog, "Применить к профилю"));
+                await edit;
+                Assert.Null(vm.RootGraph.ReportTemplate);
+            }
+            finally { owner.Close(); }
+            return true;
+        }, CancellationToken.None);
+    }
+
+    [Fact]
+    public void PreviewUsesSettingsOfSelectedReportAndMatchesSenderByVariable()
+    {
+        var sources = new ReportPreviewSources();
+        sources.Builders.Add(("Штатный", new BuildTestReportNodeViewModel { ReportVariableName = "Board", TestType = "repair" }));
+        sources.Builders.Add(("Аварийный", new BuildTestReportNodeViewModel { ReportVariableName = "Other", IncludeAllVariables = true }));
+        sources.Senders.Add(new SendTestReportNodeViewModel { ReportVariableName = "Board", Endpoint = "/api/Api.svc/SendTestResultUniverse" });
+        var draft = new ReportTemplateEditorViewModel(null, kind => kind == ReportSourceKind.Variable ? ["VCC"] : [],
+            false, sources, new RtlReportSettings(316, false));
+        Assert.True(draft.CanChooseTarget);
+        Assert.Contains("deviceIdent", draft.WireFields);
+        Assert.Contains("из переменной «Board»", draft.PreviewTarget.Delivery);
+        Assert.Contains(draft.Preview, row => row.Name == "Тип проверки" && row.Value == "repair");
+        Assert.DoesNotContain(draft.Preview, row => row.Name == "VCC");
+        draft.PreviewTarget = draft.PreviewTargets[1];
+        Assert.Contains("нет ноды отправки", draft.PreviewTarget.Delivery);
+        Assert.Contains(draft.Preview, row => row.Name == "VCC");
+    }
+
     [Fact]
     public async Task Dialog_ProjectsDraftAndAppliesAsOneUndoableEdit()
     {

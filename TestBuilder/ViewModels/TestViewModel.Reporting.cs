@@ -19,10 +19,13 @@ public partial class TestViewModel
         var old = graph.ReportTemplate;
         var path = _currentProfilePath;
         var observedNames = _reportVariableHistory.Read(path);
+        var sources = new ReportPreviewSources();
         var knownKeys = Enum.GetValues<ReportSourceKind>().ToDictionary(kind => kind,
-            kind => ReportSourceCatalog.Collect(graph, kind, observedNames));
+            kind => ReportSourceCatalog.Collect(graph, kind, observedNames,
+                kind == ReportSourceKind.Entry ? sources : null));
         var draft = new ReportTemplateEditorViewModel(old, kind => knownKeys[kind],
-            initiallyIncludeKnownVariables: old == null && ReportSourceCatalog.UsesAllVariables(graph));
+            old == null && ReportSourceCatalog.UsesAllVariables(graph), sources,
+            graph.UseCatalogSerials ? SelectedEquipmentModel?.RtlReport : null);
         var result = await new ReportTemplateView(draft).ShowAsync<ReportTemplateEditResult?>(owner);
         if (result == null || !CanEditQuickActions || path != _currentProfilePath ||
             !ReferenceEquals(old, graph.ReportTemplate)) return;

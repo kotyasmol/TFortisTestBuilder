@@ -2,6 +2,37 @@
         xmlns:vm="using:TestBuilder.ViewModels" xmlns:report="using:TestBuilder.Domain.Execution"
         x:Class="TestBuilder.Views.ReportTemplateView" x:DataType="vm:ReportTemplateEditorViewModel"
         Title="Состав отчёта" Background="{DynamicResource AppBackgroundBrush}">
+  <views:WorkspacePage.Resources>
+    <DataTemplate x:Key="ServerPreview" x:DataType="vm:ReportTemplateEditorViewModel">
+      <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,*" Margin="8">
+        <TextBlock Text="Что получит сервер" FontSize="16" FontWeight="SemiBold" />
+        <ComboBox Grid.Row="1" ItemsSource="{Binding PreviewTargets}" SelectedItem="{Binding PreviewTarget, Mode=TwoWay}"
+                  IsVisible="{Binding CanChooseTarget}" HorizontalAlignment="Stretch" Margin="0,6,0,0"
+                  AutomationProperties.Name="Нода формирования отчёта" />
+        <TextBlock Grid.Row="2" Text="{Binding PreviewTarget.Delivery}" Margin="0,6,0,0" TextWrapping="Wrap" />
+        <TextBlock Grid.Row="3" Text="{Binding WireFields}" Margin="0,6,0,0" TextWrapping="Wrap" />
+        <TextBlock Grid.Row="4" Margin="0,8" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
+                   Text="Возможные строки профиля. Значения, статусы и порядок определяются при выполнении. При отказе могут добавиться диагностические строки." />
+        <TextBox Grid.Row="5" Text="{Binding PreviewSearch}" Watermark="Найти по имени, адресу или подтесту"
+                 AutomationProperties.Name="Поиск по составу отчёта" />
+        <Grid Grid.Row="6" ColumnDefinitions="2*,3*" Margin="8,4,8,2">
+          <TextBlock Text="Поле отчёта" FontWeight="SemiBold" />
+          <TextBlock Grid.Column="1" Text="Значение или источник" FontWeight="SemiBold" />
+        </Grid>
+        <ListBox Grid.Row="7" ItemsSource="{Binding VisiblePreview}" Classes="reportPreview" AutomationProperties.Name="Предпросмотр отчёта"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="report:TestReportEntry">
+              <Grid ColumnDefinitions="2*,3*">
+                <TextBlock Text="{Binding Name}" TextWrapping="Wrap" Margin="0,0,8,0" />
+                <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+    </DataTemplate>
+  </views:WorkspacePage.Resources>
   <views:WorkspacePage.Styles>
     <Style Selector="ListBox.reportFields ListBoxItem">
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -29,8 +60,8 @@
 
     <Border Grid.Row="1" IsVisible="{Binding !UseTemplate}" Background="{DynamicResource SurfaceBrush}"
             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
-      <TextBlock Text="Сейчас состав определяется настройками нод «Собрать отчёт»."
-                 Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+      <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ServerPreview}"
+                      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
     </Border>
 
     <Grid Grid.Row="1" ColumnDefinitions="*,16,*" IsVisible="{Binding UseTemplate}">
@@ -39,7 +70,7 @@
         <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8"
                 Background="{DynamicResource SurfaceBrush}" ClipToBounds="True">
           <ListBox x:Name="FieldList" Classes="reportFields" ItemsSource="{Binding Rows}"
-                   SelectedItem="{Binding SelectedRow, Mode=TwoWay}" AutomationProperties.Name="Строки отчёта"
+                   SelectedItem="{Binding SelectedRow, Mode=TwoWay}" SelectionChanged="OnSelectField" Tapped="OnTapField" AutomationProperties.Name="Строки отчёта"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:ReportFieldEditorViewModel">
@@ -69,7 +100,7 @@
       </Grid>
 
       <TabControl x:Name="DetailsTabs" Grid.Column="2">
-        <TabItem Header="Настройка строки">
+        <TabItem x:Name="FieldSettingsTab" Header="Настройка строки">
           <ScrollViewer HorizontalScrollBarVisibility="Disabled">
             <Grid>
               <TextBlock Text="Добавьте строку или выберите её в списке." IsVisible="{Binding !HasSelection}"
@@ -160,30 +191,9 @@
             </WrapPanel>
           </Grid>
         </TabItem>
-        <TabItem Header="Предпросмотр">
-          <Grid RowDefinitions="Auto,*" Margin="4,12,4,4">
-            <StackPanel Spacing="4" Margin="0,0,0,8">
-              <TextBlock Text="Пример значений. Серийный номер, стенд, итог и сессия добавляются автоматически."
-                         Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
-              <TextBlock Text="Обычные строки проверок появятся в отчёте по итогам запуска."
-                         IsVisible="{Binding IncludeAutomaticEntries}"
-                         Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
-            </StackPanel>
-            <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1" CornerRadius="8" ClipToBounds="True">
-              <ListBox ItemsSource="{Binding Preview}" Classes="reportPreview" AutomationProperties.Name="Предпросмотр отчёта"
-                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                <ListBox.ItemTemplate>
-                  <DataTemplate x:DataType="report:TestReportEntry">
-                    <Grid ColumnDefinitions="*,110">
-                      <TextBlock Text="{Binding Name}" TextWrapping="Wrap" Margin="0,0,8,0" />
-                      <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
-                    </Grid>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-            </Border>
-          </Grid>
+        <TabItem x:Name="ServerPreviewTab" Header="Что получит сервер">
+          <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ServerPreview}"
+                          HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
         </TabItem>
       </TabControl>
     </Grid>
