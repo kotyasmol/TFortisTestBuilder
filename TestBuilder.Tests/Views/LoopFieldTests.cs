@@ -136,13 +136,13 @@ public class LoopFieldTests
     [InlineData("Цикл For")]
     [InlineData("Запись по устройствам")]
     [InlineData("Проверка по устройствам")]
-    public Task CardFitsEveryDeviceRowAsHardwareChanges(string nodeType) => InEditor((vm, view, window) =>
+    public Task DeviceGridKeepsTwoColumnsAndBoundsCardHeightAsHardwareChanges(string nodeType) => InEditor((vm, view, window) =>
     {
         vm.AddNodeAtLocation(nodeType, new Point(40, 40));
         var loop = Assert.Single(vm.Nodes.OfType<ForEachSlaveNodeViewModel>());
         loop.ChooseMultipleDevicesCommand.Execute(null);
 
-        double HeightWithDevices(int count)
+        Size SizeWithDevices(int count)
         {
             var devices = Enumerable.Range(1, count).Select(id => new DeviceDefinition
             {
@@ -156,17 +156,29 @@ public class LoopFieldTests
             var card = picker.GetVisualAncestors().OfType<Nodify.Node>().First();
             var rows = picker.GetVisualDescendants().OfType<ToggleButton>()
                 .Where(button => button.DataContext is LoopDeviceRow && button.IsEffectivelyVisible).ToArray();
-            Assert.Equal(count, rows.Length);
-            var last = rows.Single(button => ((LoopDeviceRow)button.DataContext!).Id == count);
+            Assert.Equal(Math.Min(12, count), rows.Length);
+            Assert.Equal(loop.DeviceRows.Take(rows.Length).Select(r => r.Id), rows.Select(b => ((LoopDeviceRow)b.DataContext!).Id));
+            var first = rows[0].TranslatePoint(default, card)!.Value;
+            var second = rows[1].TranslatePoint(default, card)!.Value;
+            Assert.Equal(first.Y, second.Y);
+            Assert.True(second.X >= first.X + rows[0].Bounds.Width);
+            var last = rows[^1];
             var bottom = last.TranslatePoint(new Point(0, last.Bounds.Height), card)!.Value.Y;
             var selectAll = picker.GetVisualDescendants().OfType<Button>().Single(button => button.Command == loop.SelectAllDevicesCommand);
             Assert.InRange(bottom, 1, selectAll.TranslatePoint(default, card)!.Value.Y);
-            return card.Bounds.Height;
+            Assert.InRange(bottom - first.Y, 1, 6 * 37);
+            return card.Bounds.Size;
         }
 
-        var initialHeight = HeightWithDevices(8);
-        Assert.True(HeightWithDevices(14) > initialHeight);
-        Assert.Equal(initialHeight, HeightWithDevices(8));
+        var eight = SizeWithDevices(8);
+        var fourteen = SizeWithDevices(14);
+        Assert.Equal(eight.Width, fourteen.Width);
+        Assert.Equal(fourteen, SizeWithDevices(247));
+        loop.NextDevicePageCommand.Execute(null);
+        Assert.Equal((byte)13, loop.VisibleDeviceRows[0].Id);
+        Assert.Equal(eight, SizeWithDevices(8));
+        Assert.False(loop.HasDevicePages);
+        Assert.False(loop.PreviousDevicePageCommand.CanExecute(null));
     });
 
     [Fact]
@@ -353,11 +365,25 @@ public class LoopFieldTests
             vm.ApplyHardware(new HardwareConfiguration { Devices = Enumerable.Range(1, 24)
                 .Select(id => Device((byte)id, $"Нагрузка № {id}")).ToList() });
             Layout(window);
-            Assert.DoesNotContain(Switch(24).GetVisualAncestors().TakeWhile(v => v != picker), v => v is ScrollViewer);
             view.GetVisualDescendants().OfType<Nodify.NodifyEditor>().Single().FitToScreen();
             Layout(window);
+            Click(window, Switch(1));
+            Capture(window, "devices-paged");
+            var firstPage = Save(vm);
+            var next = picker.GetVisualDescendants().OfType<Button>().Single(b => b.Command == loop.NextDevicePageCommand);
+            var previousPage = picker.GetVisualDescendants().OfType<Button>().Single(b => b.Command == loop.PreviousDevicePageCommand);
+            Click(window, next);
+            Assert.Equal(firstPage, Save(vm));
+            Assert.False(next.IsEffectivelyEnabled);
+            Assert.DoesNotContain(Switch(24).GetVisualAncestors().TakeWhile(v => v != picker), v => v is ScrollViewer);
             Click(window, Switch(24));
-            Assert.Equal(new byte[] { 24 }, loop.DeviceIds);
+            Assert.Equal(new byte[] { 1, 24 }, loop.DeviceIds);
+            Click(window, previousPage);
+            Assert.True(Switch(1).IsChecked);
+            Click(window, picker.GetVisualDescendants().OfType<Button>().Single(c => Equals(c.Content, "Все")));
+            Assert.Equal(24, loop.DeviceIds.Length);
+            Click(window, picker.GetVisualDescendants().OfType<Button>().Single(c => Equals(c.Content, "Снять все")));
+            Assert.Empty(loop.DeviceIds);
         }
         finally
         {

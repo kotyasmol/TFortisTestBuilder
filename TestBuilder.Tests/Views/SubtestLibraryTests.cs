@@ -50,7 +50,7 @@ public class SubtestLibraryTests : IDisposable
     {
         using var bus = new ModbusService();
         using var vm = new TestViewModel(bus, new SlaveManager(bus)) { Library = new(Bundled, _folder) };
-        vm.ToggleSubtestsCommand.Execute(null);
+        vm.RefreshSubtests();
         var entry = vm.ReadySubtests.Single(t => t.Name == "Мин. и макс. по устройствам");
         vm.InsertSubtest(entry.DragId, new Point(14, 90));
         var original = Assert.IsType<SubtestNodeViewModel>(Assert.Single(vm.Nodes));
@@ -169,23 +169,30 @@ public class SubtestLibraryTests : IDisposable
         await session.Dispatch<bool>(async () =>
         {
             using var bus = new ModbusService();
-            using var vm = new TestViewModel(bus, new SlaveManager(bus)) { Library = new(Bundled, _folder) };
+            var personal = Path.Combine(_folder, "Мои шаблоны");
+            using var vm = new TestViewModel(bus, new SlaveManager(bus)) { Library = new(Bundled, personal) };
             using var editor = new GraphEditorView { DataContext = vm };
             var window = new Window { Content = editor, Width = 1260, Height = 760 };
             void Layout() { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
             try
             {
                 window.Show(); Layout();
-                vm.ToggleSubtestsCommand.Execute(null); Layout();
-                Assert.Contains(editor.GetVisualDescendants().OfType<TextBlock>(), b => b.Text == "Последовательность по устройствам");
                 var palette = editor.GetVisualDescendants().OfType<NodePaletteView>().Single();
+                Assert.False(Directory.Exists(personal));
+                Assert.True(vm.IsSubtestLibraryOpen);
+                foreach (var name in new[] { "Последовательность по устройствам", "Мин. и макс. по устройствам" })
+                    Assert.Contains(palette.GetVisualDescendants().OfType<TextBlock>(), b => b.Text == name && b.IsEffectivelyVisible);
+                vm.ToggleSubtestsCommand.Execute(null); Layout();
+                Assert.False(vm.IsSubtestLibraryOpen);
+                vm.ToggleSubtestsCommand.Execute(null); Layout();
+                Assert.Equal(2, vm.ReadySubtests.Count());
                 foreach (var label in new[] { "Шаблоны графов", "Общие шаблоны", "Мои шаблоны", "+ Новый шаблон" })
                     Assert.Contains(palette.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == label);
                 var opened = new List<string>();
                 palette.OpenDirectoryAsync = dir => { opened.Add(dir.FullName); return Task.FromResult(true); };
                 foreach (var folder in palette.GetVisualDescendants().OfType<Button>().Where(b => b.DataContext is SubtestFolder))
                     folder.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Assert.Equal(new[] { Bundled, _folder }, opened);
+                Assert.Equal(new[] { Bundled, personal }, opened);
                 var button = editor.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "NewSubtest");
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Layout();
                 var page = Assert.IsType<SubtestEditorView>(Assert.Single(window.OpenPages()));
@@ -216,7 +223,7 @@ public class SubtestLibraryTests : IDisposable
                 var cancel = Assert.IsType<SubtestEditorView>(Assert.Single(window.OpenPages()));
                 cancel.FindControl<Button>("CancelButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Task.Yield(); Layout();
-                Assert.Single(Directory.GetFiles(_folder, "*.json"));
+                Assert.Single(Directory.GetFiles(personal, "*.json"));
                 vm.GoBackGraphCommand.Execute(null); Layout();
                 editor.OpenGraphMenu(copy); Layout();
                 var item = editor.NodeRunMenu!.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Сохранить как шаблон…"));

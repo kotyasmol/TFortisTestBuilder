@@ -46,15 +46,6 @@
               </Grid>
             </Button>
             <StackPanel Spacing="6" IsVisible="{Binding IsSubtestLibraryOpen}" IsEnabled="{Binding CanEditGraph}">
-              <Button Name="NewSubtest" Click="OnNewSubtest" HorizontalAlignment="Stretch" IsVisible="{Binding ShowSubtestCreation}">
-                <TextBlock Text="+ Новый шаблон" TextWrapping="Wrap" />
-              </Button>
-              <Button Name="SaveNestedGraph" Click="OnSaveNestedGraph" Content="Сохранить как шаблон…"
-                      HorizontalAlignment="Stretch" IsVisible="{Binding ShowSaveNestedGraph}" />
-              <Grid ColumnDefinitions="*,*">
-                <Button Click="OnImport" Content="Импорт…" HorizontalAlignment="Stretch" Margin="0,0,3,0" />
-                <Button Grid.Column="1" Command="{Binding RefreshSubtestsCommand}" Content="Обновить" HorizontalAlignment="Stretch" Margin="3,0,0,0" />
-              </Grid>
               <TextBlock Text="{Binding SubtestMessage}" IsVisible="{Binding !!SubtestMessage}" TextWrapping="Wrap" Foreground="{DynamicResource SidebarTextBrush}" />
               <ItemsControl ItemsSource="{Binding SubtestFolders}">
                 <ItemsControl.ItemTemplate>
@@ -100,6 +91,15 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+              <Button Name="NewSubtest" Click="OnNewSubtest" HorizontalAlignment="Stretch" IsVisible="{Binding ShowSubtestCreation}">
+                <TextBlock Text="+ Новый шаблон" TextWrapping="Wrap" />
+              </Button>
+              <Button Name="SaveNestedGraph" Click="OnSaveNestedGraph" Content="Сохранить как шаблон…"
+                      HorizontalAlignment="Stretch" IsVisible="{Binding ShowSaveNestedGraph}" />
+              <Grid ColumnDefinitions="*,*">
+                <Button Click="OnImport" Content="Импорт…" HorizontalAlignment="Stretch" Margin="0,0,3,0" />
+                <Button Grid.Column="1" Command="{Binding RefreshSubtestsCommand}" Content="Обновить" HorizontalAlignment="Stretch" Margin="3,0,0,0" />
+              </Grid>
             </StackPanel>
           </StackPanel>
         <ItemsControl ItemsSource="{Binding AvailableNodeCategories}"

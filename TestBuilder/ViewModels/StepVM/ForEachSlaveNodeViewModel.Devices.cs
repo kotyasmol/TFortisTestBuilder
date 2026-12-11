@@ -108,7 +108,33 @@ public partial class ForEachSlaveNodeViewModel
         ? LoopFields.Select(key => IsDeviceField(key) ? nameof(SelectedSlaveIds) : key).Distinct().ToArray()
         : LoopFields;
     private static bool IsDeviceField(string key) => key is nameof(FromSlaveId) or nameof(ToSlaveId) or nameof(Step) or nameof(RepeatOnSameSlave);
+    private const int DevicesPerPage = 12;
+    private int _devicePage;
     public LoopDeviceRow[] DeviceRows { get; private set; } = [];
+    public LoopDeviceRow[] VisibleDeviceRows { get; private set; } = [];
+    private int DevicePageCount => Math.Max(1, (DeviceRows.Length + DevicesPerPage - 1) / DevicesPerPage);
+    public bool HasDevicePages => DevicePageCount > 1;
+    public string DevicePageLabel => $"Страница {_devicePage + 1} из {DevicePageCount}";
+    private bool CanGoBack => _devicePage > 0;
+    private bool CanGoForward => _devicePage + 1 < DevicePageCount;
+
+    [RelayCommand(CanExecute = nameof(CanGoBack))]
+    private void PreviousDevicePage() => ShowDevicePage(_devicePage - 1);
+
+    [RelayCommand(CanExecute = nameof(CanGoForward))]
+    private void NextDevicePage() => ShowDevicePage(_devicePage + 1);
+
+    private void ShowDevicePage(int page)
+    {
+        _devicePage = Math.Clamp(page, 0, DevicePageCount - 1);
+        VisibleDeviceRows = DeviceRows.Skip(_devicePage * DevicesPerPage).Take(DevicesPerPage).ToArray();
+        OnPropertyChanged(nameof(VisibleDeviceRows));
+        OnPropertyChanged(nameof(DevicePageLabel));
+        OnPropertyChanged(nameof(HasDevicePages));
+        PreviousDevicePageCommand.NotifyCanExecuteChanged();
+        NextDevicePageCommand.NotifyCanExecuteChanged();
+    }
+
     public bool HasDevices => DeviceRows.Length > 0;
     public bool HasAvailableDevices => DeviceRows.Any(r => !r.Missing);
     public bool HasSelection => DeviceIds.Length > 0;
@@ -151,6 +177,7 @@ public partial class ForEachSlaveNodeViewModel
             DeviceRows = choices.Select(d => new LoopDeviceRow(this, d.Id, d.Name, d.Missing)).ToArray();
             SingleDeviceOptions = DeviceRows.Select(row => new LoopDeviceChoice(row.Id, row.Label, row.Missing))
                 .Append(NoAddress).ToArray();
+            ShowDevicePage(_devicePage);
             OnPropertyChanged(nameof(DeviceRows));
             OnPropertyChanged(nameof(SingleDeviceOptions));
         }

@@ -16,7 +16,7 @@ public partial class TestViewModel
     internal bool IsSubtestDraft { get; init; }
     public bool ShowSubtestCreation => !IsSubtestDraft && !IsTraining;
     public bool ShowSaveNestedGraph => !IsTraining && (CurrentComposite != null || IsActionGraphEditor && !IsSubtestDraft);
-    [ObservableProperty] private bool isSubtestLibraryOpen;
+    [ObservableProperty] private bool isSubtestLibraryOpen = true;
     [ObservableProperty] private IReadOnlyList<SubtestFolder> subtestFolders = Array.Empty<SubtestFolder>();
     internal IEnumerable<SubtestTemplate> ReadySubtests => SubtestFolders.SelectMany(folder => folder.Templates);
     [ObservableProperty] private string subtestMessage = "";

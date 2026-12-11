@@ -21,6 +21,13 @@ public partial class NodePaletteView : UserControl
         InitializeComponent();
     }
 
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (DataContext is TestViewModel { IsTraining: false, IsSubtestLibraryOpen: true, SubtestFolders.Count: 0 } vm)
+            vm.RefreshSubtests();
+    }
+
     public void OnNodePressed(object? sender, PointerPressedEventArgs e)
     {
         _leftButtonPressed =
