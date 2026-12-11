@@ -30,6 +30,7 @@ namespace TestBuilder.Domain.Steps
         private readonly Func<HttpClient> _httpClientFactory;
         private readonly string? _trustedServerBaseUrl;
         private readonly string _sessionId;
+        internal Action<string, RtlTestReport?, string>? RequestPrepared { get; init; }
         private bool IsRtl => RtlTestReport.IsEndpoint(_endpoint);
         private string ReportFormat => IsRtl ? "RTL JSON" : "QTstand legacy multipart";
 
@@ -169,6 +170,7 @@ namespace TestBuilder.Domain.Steps
                     client.Timeout = TimeSpan.FromMilliseconds(_timeoutMs);
                     using var form = rtl?.CreateContent(_sessionId) ?? CreateLegacyMultipart(report);
 
+                    if (attempt == 1) RequestPrepared?.Invoke(report, rtl, _sessionId);
                     using var response = await client.PostAsync(url, form, cancellationToken);
                     var responseBody = (await response.Content.ReadAsStringAsync(cancellationToken)).Trim();
                     raw = rtl == null ? responseBody : responseBody.Replace(_sessionId, "<redacted>", StringComparison.Ordinal);

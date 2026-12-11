@@ -4,32 +4,59 @@
         Title="Состав отчёта" Background="{DynamicResource AppBackgroundBrush}">
   <views:WorkspacePage.Resources>
     <DataTemplate x:Key="ServerPreview" x:DataType="vm:ReportTemplateEditorViewModel">
-      <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,*" Margin="8">
+      <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="8">
         <TextBlock Text="Что получит сервер" FontSize="16" FontWeight="SemiBold" />
         <ComboBox Grid.Row="1" ItemsSource="{Binding PreviewTargets}" SelectedItem="{Binding PreviewTarget, Mode=TwoWay}"
                   IsVisible="{Binding CanChooseTarget}" HorizontalAlignment="Stretch" Margin="0,6,0,0"
                   AutomationProperties.Name="Нода формирования отчёта" />
-        <TextBlock Grid.Row="2" Text="{Binding PreviewTarget.Delivery}" Margin="0,6,0,0" TextWrapping="Wrap" />
-        <TextBlock Grid.Row="3" Text="{Binding WireFields}" Margin="0,6,0,0" TextWrapping="Wrap" />
-        <TextBlock Grid.Row="4" Margin="0,8" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
-                   Text="Возможные строки профиля. Значения, статусы и порядок определяются при выполнении. При отказе могут добавиться диагностические строки." />
-        <TextBox Grid.Row="5" Text="{Binding PreviewSearch}" Watermark="Найти по имени, адресу или подтесту"
-                 AutomationProperties.Name="Поиск по составу отчёта" />
-        <Grid Grid.Row="6" ColumnDefinitions="2*,3*" Margin="8,4,8,2">
-          <TextBlock Text="Поле отчёта" FontWeight="SemiBold" />
-          <TextBlock Grid.Column="1" Text="Значение или источник" FontWeight="SemiBold" />
-        </Grid>
-        <ListBox Grid.Row="7" ItemsSource="{Binding VisiblePreview}" Classes="reportPreview" AutomationProperties.Name="Предпросмотр отчёта"
-                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="report:TestReportEntry">
-              <Grid ColumnDefinitions="2*,3*">
-                <TextBlock Text="{Binding Name}" TextWrapping="Wrap" Margin="0,0,8,0" />
-                <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+        <TextBlock Grid.Row="2" Text="{Binding PreviewTarget.Delivery}" Margin="0,6,0,8" TextWrapping="Wrap" />
+        <TabControl Grid.Row="3">
+          <TabItem Header="Проверки">
+            <Grid RowDefinitions="Auto,Auto,*" Margin="4,8">
+              <TextBox Text="{Binding PreviewSearch}" Watermark="Найти по имени, адресу или подтесту"
+                       AutomationProperties.Name="Поиск по составу отчёта" />
+              <Grid Grid.Row="1" ColumnDefinitions="78,2*,3*" Margin="8,8,8,3">
+                <TextBlock Text="В отчёт" FontWeight="SemiBold" />
+                <TextBlock Grid.Column="1" Text="Поле отчёта" FontWeight="SemiBold" />
+                <TextBlock Grid.Column="2" Text="Значение или источник" FontWeight="SemiBold" />
               </Grid>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
+              <ListBox Grid.Row="2" ItemsSource="{Binding VisibleLines}" Classes="reportPreview" AutomationProperties.Name="Предпросмотр отчёта"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ReportPreviewLine">
+                    <Grid ColumnDefinitions="78,2*,3*" Background="Transparent" ContextRequested="OnPreviewContextRequested">
+                      <CheckBox IsChecked="{Binding Included, Mode=TwoWay}" IsEnabled="{Binding CanToggle}"
+                                AutomationProperties.Name="{Binding Name}" ToolTip.Tip="Включить строку в отправляемый отчёт" />
+                      <TextBlock Grid.Column="1" Text="{Binding Name}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
+                      <TextBlock Grid.Column="2" Text="{Binding Value}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+          </TabItem>
+          <TabItem Header="Данные запроса">
+            <Grid RowDefinitions="Auto,*" Margin="4,8">
+              <TextBlock Text="План до запуска. В угловых скобках — значения прогона. В отчёт войдут строки выполненных ветвей. При отказе могут добавиться сведения об ошибке."
+                         TextWrapping="Wrap" Margin="0,0,0,6" />
+              <TextBox Grid.Row="1" Text="{Binding PlanText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                       VerticalContentAlignment="Top" AutomationProperties.Name="План запроса" />
+            </Grid>
+          </TabItem>
+          <TabItem Header="После прогона">
+            <Grid RowDefinitions="Auto,Auto,*" Margin="4,8">
+              <CheckBox x:Name="ShowBuiltReport" Content="Показать отчёт до отправки" />
+              <TextBlock Grid.Row="1" Text="{Binding RequestTitle}" IsVisible="{Binding !#ShowBuiltReport.IsChecked}" TextWrapping="Wrap" Margin="0,6" />
+              <TextBlock Grid.Row="1" Text="{Binding LastPayloadTitle}" IsVisible="{Binding #ShowBuiltReport.IsChecked}" TextWrapping="Wrap" Margin="0,6" />
+              <TextBox Grid.Row="2" Text="{Binding SentPayload, Mode=OneWay}" IsVisible="{Binding !#ShowBuiltReport.IsChecked}"
+                       IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                       AutomationProperties.Name="Данные последней попытки отправки" />
+              <TextBox Grid.Row="2" Text="{Binding LastPayload, Mode=OneWay}" IsVisible="{Binding #ShowBuiltReport.IsChecked}"
+                       IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                       AutomationProperties.Name="Данные последнего отчёта" />
+            </Grid>
+          </TabItem>
+        </TabControl>
       </Grid>
     </DataTemplate>
   </views:WorkspacePage.Resources>
@@ -51,7 +78,7 @@
   <Grid RowDefinitions="Auto,*,Auto" Margin="20">
     <StackPanel Spacing="4" Margin="0,0,0,14">
       <CheckBox Content="Выбирать строки отчёта вручную" IsChecked="{Binding UseTemplate}" Click="OnToggleTemplate" />
-      <TextBlock Text="Состав общий для штатного и аварийного отчётов. Выбор строк не меняет итог проверки."
+      <TextBlock Text="Снимите галочку, чтобы исключить строку из отчёта. Правый клик открывает меню перехода к ноде. Итог проверки учитывает все выполненные шаги."
                  Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
       <CheckBox Content="Сохранять обычные строки проверок" IsChecked="{Binding IncludeAutomaticEntries}"
                 IsVisible="{Binding UseTemplate}"

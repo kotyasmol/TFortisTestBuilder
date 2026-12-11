@@ -5,6 +5,7 @@ namespace TestBuilder.Domain.Execution
         bool IsSuccess,
         string Value)
     {
+        internal bool ExcludedFromAutomaticReport { get; init; }
         internal TestErrorCode? ErrorCode { get; init; }
     }
 }

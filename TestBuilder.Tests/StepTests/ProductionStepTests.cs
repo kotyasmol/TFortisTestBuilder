@@ -175,12 +175,20 @@ public class ProductionStepTests
         Assert.Equal(StepResult.True, await build.ExecuteAsync(context, default));
         using var handler = new RecordingReportHandler(HttpStatusCode.OK,
             JsonSerializer.Serialize(new { id = 10, serialNumber = returnedSerial, deviceType = returnedType }));
+        ReportPayloadSnapshot? displayed = null;
         var send = new SendTestReportStep(NullLogger.Instance, server, "Report", RtlTestReport.Endpoint,
-            1000, 3, 0, false, "reports", true, () => new HttpClient(handler, disposeHandler: false), server, session);
+            1000, 3, 0, false, "reports", true, () => new HttpClient(handler, disposeHandler: false), server, session)
+        {
+            RequestPrepared = (text, rtl, token) => displayed = ReportPayloadSnapshot.Create(text, rtl, token)
+        };
 
         Assert.Equal(accepted ? StepResult.True : StepResult.False, await send.ExecuteAsync(context, default));
         Assert.Equal(HttpMethod.Post, handler.Method);
         Assert.Equal("https://report-server.local/api/Api.svc/SendTestResultUniverse", handler.Url);
+        var expectedPreview = System.Text.Json.Nodes.JsonNode.Parse(handler.Body)!;
+        expectedPreview["sessId"] = "<скрыто>";
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(expectedPreview,
+            System.Text.Json.Nodes.JsonNode.Parse(Assert.IsType<ReportPayloadSnapshot>(displayed).Json!)));
         Assert.StartsWith("application/json", handler.ContentType);
         using var request = JsonDocument.Parse(handler.Body);
         var root = request.RootElement;

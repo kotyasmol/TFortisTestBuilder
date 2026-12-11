@@ -67,6 +67,7 @@ namespace TestBuilder.Domain.Execution
 
         public ContextVariables Variables { get; } = new();
 
+        internal string[] ExcludedReportEntries { get; set; } = [];
         public List<TestReportEntry> ReportEntries { get; } = new();
 
         public List<ParallelBranchResult> ParallelBranchResults { get; } = new();
@@ -233,6 +234,7 @@ namespace TestBuilder.Domain.Execution
                 isSuccess,
                 value ?? string.Empty)
             {
+                ExcludedFromAutomaticReport = ExcludedReportEntries.Contains(name?.Trim(), StringComparer.Ordinal),
                 ErrorCode = isSuccess ? null : errorCode ?? StepLogScope.CurrentStepCode
             });
         }

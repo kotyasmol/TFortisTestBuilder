@@ -24,6 +24,7 @@ public partial class TestViewModel
         replacement.CustomName = legacy.CustomName;
         replacement.OperatorName = legacy.OperatorName;
         replacement.BoardElements = legacy.BoardElements;
+        replacement.ExcludedReportEntries = legacy.ExcludedReportEntries.ToArray();
         replacement.LoopFields = legacy.LoopFields.ToArray();
         replacement.ColorSelection = legacy.ColorSelection;
         replacement.RunOnlyOnFirstRun = legacy.RunOnlyOnFirstRun;

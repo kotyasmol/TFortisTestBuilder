@@ -2,11 +2,13 @@ using System;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using TestBuilder.Domain.Execution;
+using TestBuilder.Services;
+using Avalonia.Input;
 using TestBuilder.ViewModels;
 
 namespace TestBuilder.Views;
 
-internal sealed record ReportTemplateEditResult(ReportTemplate? Template);
+internal sealed record ReportTemplateEditResult(ReportTemplate? Template, ReportExclusionEdit[] Exclusions, ReportLocation? Location);
 
 public partial class ReportTemplateView : WorkspacePage
 {
@@ -72,9 +74,29 @@ public partial class ReportTemplateView : WorkspacePage
 
     private void OnCancel(object? sender, RoutedEventArgs e) => Close();
 
-    private void OnApply(object? sender, RoutedEventArgs e)
+    private void OnPreviewContextRequested(object? sender, ContextRequestedEventArgs e)
     {
-        try { Close(new ReportTemplateEditResult(Draft.BuildResult())); }
+        if (sender is not Control { DataContext: ReportPreviewLine line } control) return;
+        var menu = new ContextMenu();
+        foreach (var location in line.Locations)
+        {
+            var item = new MenuItem { Header = line.Locations.Count == 1
+                ? "Применить и перейти к ноде" : $"Применить и перейти · {location.Path}" };
+            item.Click += (_, _) => Apply(location);
+            menu.Items.Add(item);
+        }
+        if (line.Locations.Count == 0) menu.Items.Add(new MenuItem { Header = "Источник определяется при выполнении", IsEnabled = false });
+        control.ContextMenu = menu;
+        menu.Closed += (_, _) => { if (control.ContextMenu == menu) control.ContextMenu = null; };
+        menu.Open(control);
+        e.Handled = true;
+    }
+
+    private void OnApply(object? sender, RoutedEventArgs e) => Apply(null);
+
+    private void Apply(ReportLocation? location)
+    {
+        try { Close(new ReportTemplateEditResult(Draft.BuildResult(), Draft.ExclusionEdits, location)); }
         catch (InvalidOperationException error) { Draft.Error = error.Message; }
     }
 }

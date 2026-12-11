@@ -32,6 +32,8 @@ namespace TestBuilder.ViewModels.StepVM
             Output.Add(FalseOut);
         }
 
+        internal ReportPayloadSnapshot? LastBuiltReport { get; private set; }
+
         public ITestStep CreateStep(ILogger logger, ReportTemplate? template = null) =>
             new BuildTestReportStep(
                 logger,
@@ -42,7 +44,11 @@ namespace TestBuilder.ViewModels.StepVM
                 TestType,
                 IncludeAllVariables,
                 template,
-                ExpectedSerialPrefix);
+                ExpectedSerialPrefix)
+            {
+                ExcludedFields = ExcludedReportEntries,
+                ReportBuilt = (text, rtl) => LastBuiltReport = ReportPayloadSnapshot.Create(text, rtl, App.StartupSessionId)
+            };
 
         public override NodeViewModel Clone() => new BuildTestReportNodeViewModel
         {

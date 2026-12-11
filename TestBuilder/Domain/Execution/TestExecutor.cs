@@ -113,7 +113,12 @@ namespace TestBuilder.Domain.Execution
                     await context.ExecutionObserver.NodeStartedAsync(node, context, cancellationToken);
                 var reportStart = context.ReportEntries.Count;
                 if (node.Step != null)
-                    result = await node.Step.ExecuteAsync(context, cancellationToken);
+                {
+                    var previous = context.ExcludedReportEntries;
+                    context.ExcludedReportEntries = node.ExcludedReportEntries;
+                    try { result = await node.Step.ExecuteAsync(context, cancellationToken); }
+                    finally { context.ExcludedReportEntries = previous; }
+                }
                 // Routing may continue after an optional failure, while the UI must still
                 // show the actual failed check (especially an unsuccessful power-off).
                 var failedCheck = context.ReportEntries.Skip(reportStart).FirstOrDefault(entry => !entry.IsSuccess);

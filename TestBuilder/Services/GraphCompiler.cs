@@ -169,6 +169,7 @@ namespace TestBuilder.Services
             }
             var map = nodes.ToDictionary(node => node, node => new TestNode(CreateRecoverableStep(node), node)
             {
+                ExcludedReportEntries = node.ExcludedReportEntries,
                 RunOnlyOnFirstRun = node.RunOnlyOnFirstRun,
                 RequiresSuccessTransition = entry == null && node is not EndNodeViewModel and not BodyEndNodeViewModel,
                 SkippedResult = node.RunOnlyOnFirstRun

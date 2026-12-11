@@ -34,6 +34,12 @@ namespace TestBuilder.ViewModels.StepVM
             Output.Add(FalseOut);
         }
 
+        internal ReportPayloadSnapshot? LastRequest { get; private set; }
+
+        partial void OnReportVariableNameChanged(string value) => LastRequest = null;
+        partial void OnEndpointChanged(string value) => LastRequest = null;
+        partial void OnServerBaseUrlChanged(string value) => LastRequest = null;
+
         public ITestStep CreateStep(ILogger logger) => CreateStep(logger, null);
 
         internal ITestStep CreateStep(ILogger logger, System.Func<System.Net.Http.HttpClient>? clientFactory) =>
@@ -48,7 +54,10 @@ namespace TestBuilder.ViewModels.StepVM
                 SaveLocalCopy,
                 LocalReportsDirectory,
                 FailOnError,
-                clientFactory ?? (() => new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false })));
+                clientFactory ?? (() => new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false })))
+            {
+                RequestPrepared = (text, rtl, session) => LastRequest = ReportPayloadSnapshot.Create(text, rtl, session)
+            };
 
         public override NodeViewModel Clone() => new SendTestReportNodeViewModel
         {

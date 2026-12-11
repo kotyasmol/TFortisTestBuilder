@@ -452,6 +452,7 @@ public partial class GraphEditorView : UserControl, IDisposable
         if (_viewModel != null)
         {
             _viewModel.CurrentGraphOpened += FitCurrentGraph;
+            _viewModel.ReportNodeRequested += CenterReportNode;
             _viewModel.ValidateEditorInputs += ValidateInputs;
             FitCurrentGraph();
         }
@@ -462,6 +463,7 @@ public partial class GraphEditorView : UserControl, IDisposable
         if (_viewModel != null)
         {
             _viewModel.CurrentGraphOpened -= FitCurrentGraph;
+            _viewModel.ReportNodeRequested -= CenterReportNode;
             _viewModel.ValidateEditorInputs -= ValidateInputs;
         }
 
@@ -494,10 +496,18 @@ public partial class GraphEditorView : UserControl, IDisposable
         return node == null ? "Исправьте выделенное поле редактора." : $"Нода «{node.DisplayTitle}»: исправьте выделенное поле.";
     }
 
+    private NodeViewModel? _reportNode;
+    private void CenterReportNode(NodeViewModel node)
+    {
+        FitCurrentGraph();
+        _reportNode = node;
+    }
+
     private void FitCurrentGraph()
     {
         // A dispatcher callback can run before the first layout or while an ancestor
         // is hidden. Keep the request until Nodify has measured the current graph.
+        _reportNode = null;
         _fitPending = true;
         Editor.InvalidateArrange();
     }
@@ -533,7 +543,14 @@ public partial class GraphEditorView : UserControl, IDisposable
 
         _fitPending = false;
         Editor.PopAllStates();
-        Editor.FitToScreen();
+        if (_reportNode is { } node && _viewModel?.Nodes.Contains(node) == true)
+        {
+            _reportNode = null;
+            var item = Editor.GetVisualDescendants().OfType<ItemContainer>().FirstOrDefault(c => ReferenceEquals(c.DataContext, node));
+            var bounds = new Rect(node.Location, item?.Bounds.Size ?? default);
+            Editor.ViewportLocation = new Point(bounds.Center.X - Editor.ViewportSize.Width / 2, bounds.Center.Y - Editor.ViewportSize.Height / 2);
+        }
+        else Editor.FitToScreen();
     }
 
     public void OnConnectionPressed(object? sender, PointerPressedEventArgs e)

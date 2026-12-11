@@ -44,6 +44,7 @@ namespace TestBuilder.ViewModels.NodifyVM
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(DisplayedLoopFields))]
         private string[] loopFields = Array.Empty<string>();
+        public string[] ExcludedReportEntries { get; internal set; } = [];
         public virtual string[] DisplayedLoopFields => LoopFields;
         public bool IsInsideLoop { get; internal set; }
 

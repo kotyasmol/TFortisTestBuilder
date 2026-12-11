@@ -7,6 +7,8 @@ namespace TestBuilder.Domain.Execution;
 
 public sealed record ReportTemplate
 {
+    internal static string VariableFieldKey(string name) => "variable:" + name;
+    internal static string DeviceFieldKey(string name) => "device:" + name;
     internal const string FailureLabel = "Причина остановки";
 
     private static readonly HashSet<string> ServiceLabels = new(StringComparer.OrdinalIgnoreCase)
@@ -133,6 +135,7 @@ public sealed record ReportTemplate
         // Keep the automatic section after a leading type field and before the rest of the selected rows.
         var index = projected.Count > 0 && ReferenceEquals(projected[0], typeEntry) ? 1 : 0;
         projected.InsertRange(index, entries.Where(entry =>
+            !entry.ExcludedFromAutomaticReport &&
             !string.IsNullOrWhiteSpace(entry.Name) && !explicitEntryKeys.Contains(entry.Name) &&
             !excludedLabels.Contains(ReportField.SanitizeWireText(entry.Name))));
     }

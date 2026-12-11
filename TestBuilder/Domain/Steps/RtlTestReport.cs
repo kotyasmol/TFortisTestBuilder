@@ -22,9 +22,9 @@ internal sealed record RtlTestReport(
         NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString
     };
 
-    internal HttpContent CreateContent(string sessionId)
-    {
-        var json = JsonSerializer.Serialize(new
+    internal HttpContent CreateContent(string sessionId) => new StringContent(Serialize(sessionId), Encoding.UTF8, "application/json");
+
+    internal string Serialize(string sessionId) => JsonSerializer.Serialize(new
         {
             result = new
             {
@@ -47,8 +47,6 @@ internal sealed record RtlTestReport(
             sessId = sessionId,
             isPswDevice = true
         });
-        return new StringContent(json, Encoding.UTF8, "application/json");
-    }
 
     internal bool TryReadSerial(string json, out int serial)
     {

@@ -594,6 +594,7 @@ public partial class TestViewModel : ViewModelBase, IGraphEditor, IExecutionObse
         clone.CustomName = source.CustomName;
         clone.OperatorName = source.OperatorName;
         clone.BoardElements = source.BoardElements;
+        clone.ExcludedReportEntries = source.ExcludedReportEntries.ToArray();
         clone.LoopFields = source.LoopFields.ToArray();
         clone.RunOnlyOnFirstRun = source.RunOnlyOnFirstRun;
         clone.RequiresMigrationSettings = source.RequiresMigrationSettings;

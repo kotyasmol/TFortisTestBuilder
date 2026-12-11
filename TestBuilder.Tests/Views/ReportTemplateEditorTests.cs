@@ -48,7 +48,7 @@ public class ReportTemplateEditorTests
                 Layout(dialog);
                 var list = dialog.GetVisualDescendants().OfType<ListBox>().Single(box =>
                     box.IsEffectivelyVisible && AutomationProperties.GetName(box) == "Предпросмотр отчёта");
-                var rows = list.Items.Cast<TestReportEntry>().ToArray();
+                var rows = list.Items.Cast<ReportPreviewLine>().ToArray();
                 var link = rows.Where(row => row.Name == "LED_LINK8").ToArray();
                 Assert.Equal(2, link.Length);
                 Assert.Contains("2657, допуск 1000…1100", link[0].Value);
@@ -83,6 +83,116 @@ public class ReportTemplateEditorTests
     }
 
     [Fact]
+    public async Task ExcludingOneOfTwoMeasurementsCanBeCancelledSavedAndOpenedAtItsSource()
+    {
+        using var session = HeadlessUnitTestSession.StartNew(typeof(GraphEditorViewTests));
+        await session.Dispatch<bool>(async () =>
+        {
+            using var bus = new ModbusService();
+            using var vm = new TestViewModel(bus, new SlaveManager(bus));
+            ProfileActionTests.LoadEmpty(vm);
+            vm.IsOperatorView = false;
+            var board = new SubtestNodeViewModel { Name = "LINK" };
+            board.EnsureDefaultBodyNodes();
+            var first = new CheckRegisterRangeNodeViewModel { ReportName = "LED", Address = 100 };
+            var second = new CheckRegisterRangeNodeViewModel { ReportName = "LED", Address = 200 };
+            board.BodyGraph.Nodes.Add(first);
+            board.BodyGraph.Nodes.Add(second);
+            vm.Nodes.Add(board);
+            var owner = new Window { Width = 1200, Height = 750 };
+            try
+            {
+                owner.Show();
+                for (var pass = 0; pass < 2; pass++)
+                {
+                    var edit = vm.ConfigureReportTemplateAsync(owner);
+                    var page = Assert.IsType<ReportTemplateView>(owner.OpenPages().Single());
+                    Layout(page);
+                    var draft = Assert.IsType<ReportTemplateEditorViewModel>(page.DataContext);
+                    draft.PreviewSearch = "200";
+                    Layout(page);
+                    var line = Assert.Single(draft.VisibleLines);
+                    Assert.True(line.Included);
+                    var box = page.GetVisualDescendants().OfType<CheckBox>().Single(b => b.IsEffectivelyVisible && b.DataContext == line);
+                    Click(page, box);
+                    Assert.False(Assert.Single(draft.VisibleLines).Included);
+                    Assert.Single(draft.Preview, entry => entry.Name == "LED");
+                    Assert.Empty(second.ExcludedReportEntries);
+                    if (pass == 0) Click(page, FindButton(page, "Отмена"));
+                    else
+                    {
+                        var origin = page.GetVisualDescendants().OfType<Grid>().Single(g => g.IsEffectivelyVisible && g.DataContext == draft.VisibleLines[0] && g.Children.OfType<CheckBox>().Any());
+                        var point = origin.TranslatePoint(new Point(origin.Bounds.Width / 2, origin.Bounds.Height / 2), page)!.Value;
+                        WorkspacePageTesting.MouseDown(page, point, MouseButton.Right);
+                        WorkspacePageTesting.MouseUp(page, point, MouseButton.Right);
+                        Layout(page);
+                        var menu = Assert.IsType<ContextMenu>(origin.ContextMenu);
+                        var item = Assert.IsType<MenuItem>(Assert.Single(menu.Items));
+                        Assert.Equal("Применить и перейти к ноде", item.Header);
+                        item.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                    }
+                    await edit;
+                }
+                Assert.Same(board.BodyGraph, vm.CurrentGraph);
+                Assert.Same(second, Assert.Single(vm.SelectedNodes));
+                Assert.Empty(first.ExcludedReportEntries);
+                Assert.Equal(new[] { "LED" }, second.ExcludedReportEntries);
+                var json = GraphSerializer.Serialize(vm, "LINK");
+                Assert.Contains(GraphSerializer.FilteredReportStartType, json);
+                vm.UndoCommand.Execute(null);
+                Assert.Empty(second.ExcludedReportEntries);
+                GraphSerializer.Deserialize(json, vm);
+                var restored = vm.RootGraph.Nodes.OfType<SubtestNodeViewModel>().Single().BodyGraph;
+                Assert.Equal(new[] { "LED" }, restored.Nodes.OfType<CheckRegisterRangeNodeViewModel>().Single(n => n.Address == 200).ExcludedReportEntries);
+                Assert.Empty(restored.Nodes.OfType<CheckRegisterRangeNodeViewModel>().Single(n => n.Address == 100).ExcludedReportEntries);
+            }
+            finally { owner.Close(); }
+            return true;
+        }, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task RtlProfileExplainsPreparationAndShowsConfiguredWireValuesBeforeRun()
+    {
+        using var session = HeadlessUnitTestSession.StartNew(typeof(GraphEditorViewTests));
+        await session.Dispatch<bool>(async () =>
+        {
+            using var bus = new ModbusService();
+            using var vm = new TestViewModel(bus, new SlaveManager(bus));
+            GraphSerializer.Deserialize(File.ReadAllText(TestProfilePaths.Find("RTL-SW · Проверка платы · 11.11.26.json")), vm);
+            vm.IsOperatorView = false;
+            var owner = new Window { Width = 1250, Height = 780 };
+            try
+            {
+                owner.Show();
+                var edit = vm.ConfigureReportTemplateAsync(owner);
+                var page = Assert.IsType<ReportTemplateView>(owner.OpenPages().Single());
+                Layout(page);
+                var draft = Assert.IsType<ReportTemplateEditorViewModel>(page.DataContext);
+                Assert.Contains("Включено только формирование отчёта при отказе", draft.PreviewTarget.Delivery);
+                var prep = Assert.Single(draft.VisibleLines, line => line.Name == "Перед началом");
+                Assert.Contains("Установите плату", prep.Value);
+                Assert.IsType<SubtestNodeViewModel>(Assert.Single(prep.Locations).Node);
+                var type = Assert.Single(draft.VisibleLines, line => line.Name == "Тип проверки");
+                Assert.Same(draft.PreviewTarget.Builder, Assert.Single(type.Locations).Node);
+                var result = System.Text.Json.Nodes.JsonNode.Parse(draft.PlanText)!["result"]!;
+                Assert.Equal(5, result["deviceType"]!.GetValue<int>());
+                Assert.Contains(result["subTests"]!.AsArray(), row => row!["name"]!.GetValue<string>() == "Тип проверки" &&
+                    row["additionalInfo"]!.GetValue<string>() == "production");
+                Capture(page, "rtl-report-checks.png");
+                var tab = page.GetVisualDescendants().OfType<TabItem>().Single(t => t.IsEffectivelyVisible && Equals(t.Header, "Данные запроса"));
+                tab.IsSelected = true;
+                Layout(page);
+                Capture(page, "rtl-report-payload.png");
+                Click(page, FindButton(page, "Отмена"));
+                await edit;
+            }
+            finally { owner.Close(); }
+            return true;
+        }, CancellationToken.None);
+    }
+
+    [Fact]
     public void PreviewUsesSettingsOfSelectedReportAndMatchesSenderByVariable()
     {
         var sources = new ReportPreviewSources();
@@ -92,7 +202,7 @@ public class ReportTemplateEditorTests
         var draft = new ReportTemplateEditorViewModel(null, kind => kind == ReportSourceKind.Variable ? ["VCC"] : [],
             false, sources, new RtlReportSettings(316, false));
         Assert.True(draft.CanChooseTarget);
-        Assert.Contains("deviceIdent", draft.WireFields);
+        Assert.Contains("deviceIdent", draft.PlanText);
         Assert.Contains("из переменной «Board»", draft.PreviewTarget.Delivery);
         Assert.Contains(draft.Preview, row => row.Name == "Тип проверки" && row.Value == "repair");
         Assert.DoesNotContain(draft.Preview, row => row.Name == "VCC");

@@ -78,6 +78,7 @@ namespace TestBuilder.Services
         private const string SerialWithPrefixType = "Get Serial Number (prefix v1)";
         private const string ReportWithSerialPrefixType = "Build Test Report (prefix v1)";
         private const string RtlReportType = "Send Test Report (RTL v1)";
+        internal const string FilteredReportStartType = "Start (report exclusions v1)";
         internal const string ReportStartType = "Start (report v1)";
         internal const string CatalogSerialsStartType = "Start (catalog serials v1)";
         internal static string UnwrapNodeType(string? type)
@@ -204,6 +205,8 @@ namespace TestBuilder.Services
             dto.LabelVariant = vm.RootGraph.LabelVariant;
             if (dto.UseCatalogSerials)
                 foreach (var n in starts) n.Type = CatalogSerialsStartType;
+            if (HasReportExclusions(dto))
+                foreach (var n in starts) n.Type = FilteredReportStartType;
             dto.ConfigurationName = configurationName ?? vm.RootGraph.ConfigurationName;
             dto.ProfilePurpose = vm.RootGraph.ProfilePurpose;
             return JsonSerializer.Serialize(dto, JsonOptions);
@@ -215,6 +218,11 @@ namespace TestBuilder.Services
                 throw new InvalidOperationException(error);
             return template;
         }
+
+        private static bool HasReportExclusions(GraphDto graph) => graph.Nodes.Any(node =>
+            node.ExcludedReportEntries is { Length: > 0 } || node.BodyGraph != null && HasReportExclusions(node.BodyGraph) ||
+            node.Body != null && HasReportExclusions(node.Body)) ||
+            graph.QuickActions?.Any(action => HasReportExclusions(action.Graph) || HasReportExclusions(action.OffGraph)) == true;
 
         private static bool RequiresBoardRuntime(GraphWorkspaceViewModel graph) => graph.Nodes.Any(n =>
             n is ModbusWriteNodeViewModel { RegisterArea: not TestBuilder.Domain.Modbus.ModbusArea.Holding } or
@@ -271,6 +279,7 @@ namespace TestBuilder.Services
                     X = node.Location.X,
                     Y = node.Location.Y,
                     BoardElements = node.BoardElements,
+                    ExcludedReportEntries = node.ExcludedReportEntries.Length == 0 ? null : node.ExcludedReportEntries,
                     LoopFields = node.LoopFields.Length == 0 ? null : node.LoopFields,
                     CustomName = string.IsNullOrWhiteSpace(node.CustomName) ? null : node.CustomName.Trim(),
                     RunOnlyOnFirstRun = node.RunOnlyOnFirstRun,
@@ -985,7 +994,7 @@ namespace TestBuilder.Services
                 {
                     OpaqueNodeType when OpaqueNodePayload(n) is { } raw => new LegacyNodeViewModel(n,
                         OpaqueSourceType(raw), NodeMigrations.IncompatiblePayload),
-                    "Start" or "Старт" or "Start (parallel v1)" or "Start (board v1)" or "Start (connections v1)" or "Start (actions v1)" or "Start (indicators v1)" or "Start (ping v1)" or "Start (action state v1)" or "Start (action labels v1)" or ReportStartType or CatalogSerialsStartType => new StartNodeViewModel { Location = location },
+                    "Start" or "Старт" or "Start (parallel v1)" or "Start (board v1)" or "Start (connections v1)" or "Start (actions v1)" or "Start (indicators v1)" or "Start (ping v1)" or "Start (action state v1)" or "Start (action labels v1)" or ReportStartType or CatalogSerialsStartType or FilteredReportStartType => new StartNodeViewModel { Location = location },
 
                     "End" or "Конец" => new EndNodeViewModel { Location = location },
 
@@ -1256,6 +1265,7 @@ namespace TestBuilder.Services
 
                 node.BoardElements = n.BoardElements ?? "";
                 node.ColorSelection = new(n.Color ?? "blue", n.UseCustomColor == true);
+                node.ExcludedReportEntries = n.ExcludedReportEntries ?? [];
                 node.LoopFields = n.LoopFields ?? Array.Empty<string>();
                 node.CustomName = n.CustomName ?? string.Empty;
                 node.OperatorName = (n.OperatorName ?? n.CustomName ?? string.Empty).Trim();

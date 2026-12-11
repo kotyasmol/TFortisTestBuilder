@@ -28,6 +28,9 @@ namespace TestBuilder.Domain.Steps
         private readonly ReportTemplate? _template;
         private readonly string _expectedSerialPrefix;
 
+        internal string[] ExcludedFields { get; init; } = [];
+        internal Action<string, RtlTestReport?>? ReportBuilt { get; init; }
+
         public BuildTestReportStep(
             ILogger logger,
             string reportVariableName,
@@ -113,7 +116,9 @@ namespace TestBuilder.Domain.Steps
             }
 
             var builder = new StringBuilder();
-            var entries = context.ReportEntries.Concat(ProductionReportFields.GetEntries(context)).ToList();
+            var entries = context.ReportEntries.Concat(ProductionReportFields.GetEntries(context).Select(entry =>
+                ExcludedFields.Contains(ReportTemplate.DeviceFieldKey(entry.Name), StringComparer.Ordinal)
+                    ? entry with { ExcludedFromAutomaticReport = true } : entry)).ToList();
             var successful = !usesFailureRoute && !fallbackSerial.HasValue && !context.HasCriticalError &&
                 entries.All(entry => entry.IsSuccess);
             var reportEntries = new List<TestReportEntry>();
@@ -153,14 +158,15 @@ namespace TestBuilder.Domain.Steps
 
                 foreach (var entry in entries)
                 {
-                    if (!string.IsNullOrWhiteSpace(entry.Name) && !IsSerialField(entry.Name))
+                    if (!entry.ExcludedFromAutomaticReport && !string.IsNullOrWhiteSpace(entry.Name) && !IsSerialField(entry.Name))
                         reportEntries.Add(entry);
                 }
 
                 if (_includeAllVariables)
                 {
                     foreach (var variable in context.Variables
-                                 .Where(item => ReportTemplate.IsLegacyReportVariable(item.Key, _reportVariableName) && !IsSerialField(item.Key))
+                                 .Where(item => ReportTemplate.IsLegacyReportVariable(item.Key, _reportVariableName) && !IsSerialField(item.Key)
+                                     && !ExcludedFields.Contains(ReportTemplate.VariableFieldKey(item.Key), StringComparer.Ordinal))
                                  .OrderBy(item => item.Key, StringComparer.Ordinal))
                     {
                         reportEntries.Add(new TestReportEntry(
@@ -183,10 +189,11 @@ namespace TestBuilder.Domain.Steps
                 AppendEntry(builder, entry.Name, entry.IsSuccess, entry.Value);
 
             var report = builder.ToString();
-            if (rtl != null)
-                context.SetVariable("BuildReport.RtlPayload", new RtlTestReport(
+            var payload = rtl == null ? null : new RtlTestReport(
                     report, rtl.DeviceType, deviceIdent, serialText, _standId, DateTime.UtcNow,
-                    !context.IsCleanup && !context.HasCriticalError, successful, usesFailureRoute, reportEntries));
+                    !context.IsCleanup && !context.HasCriticalError, successful, usesFailureRoute, reportEntries);
+            if (payload != null) context.SetVariable("BuildReport.RtlPayload", payload);
+            ReportBuilt?.Invoke(report, payload);
             context.SetVariable(_reportVariableName, report);
             context.SetVariable("BuildReport.Success", true);
             context.SetVariable("BuildReport.DevicePassed", successful);

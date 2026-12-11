@@ -19,6 +19,7 @@ namespace TestBuilder.Domain.Execution
         /// </summary>
         public object? Source { get; init; }
 
+        internal string[] ExcludedReportEntries { get; init; } = [];
         public bool RunOnlyOnFirstRun { get; init; }
         public StepResult SkippedResult { get; init; } = StepResult.Next;
         public bool RequiresSuccessTransition { get; init; }

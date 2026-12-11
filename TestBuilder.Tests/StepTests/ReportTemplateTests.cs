@@ -228,6 +228,70 @@ public class ReportTemplateTests
         ReportValueFormat format = ReportValueFormat.Text, string statusKey = "") =>
         new() { Source = ReportSourceKind.Variable, Key = key, Label = label, Format = format, StatusKey = statusKey };
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HiddenRowKeepsItsFailureAndTheOtherNodesMeasurement(bool manual)
+    {
+        var ctx = Context();
+        var hidden = new TestNode(new WriteResult(false, "first")) { ExcludedReportEntries = ["LED"] };
+        hidden.Next = new TestNode(new WriteResult(true, "second"));
+        await new TestExecutor().ExecuteAsync(hidden, ctx, CancellationToken.None);
+        Assert.Equal(2, ctx.ReportEntries.Count);
+        var text = await Build(ctx, manual ? new ReportTemplate { Fields = [], IncludeAutomaticEntries = true } : null);
+        Assert.Contains("test_result=true=0", text);
+        Assert.DoesNotContain("LED=false=first", text);
+        Assert.Contains("LED=true=second", text);
+    }
+
+    private sealed class WriteResult(bool passed, string value) : ITestStep
+    {
+        public Task<StepResult> ExecuteAsync(TestContext context, CancellationToken cancellationToken)
+        {
+            context.AddReportEntry("LED", passed, value);
+            return Task.FromResult(StepResult.Next);
+        }
+    }
+
+    [Fact]
+    public async Task BuilderExcludesDeviceFieldsAndVariablesWithoutChangingOtherBuildersOrFutureKeys()
+    {
+        var ctx = Context();
+        ctx.SetVariable("SelfTest.OutputPrefix", "Dut");
+        ctx.SetVariable("SelfTest.ReportFields", new Dictionary<string, string> { ["init_ok"] = "0" });
+        ctx.SetVariable("Voltage", 10);
+        ctx.SetVariable("Later", 20);
+        var filtered = new BuildTestReportStep(NullLogger.Instance, "Report", "Стенд", "SerialNumber", "", "production", true)
+        {
+            ExcludedFields = [ReportTemplate.DeviceFieldKey("самотестирование"), ReportTemplate.VariableFieldKey("Voltage")]
+        };
+        Assert.Equal(StepResult.True, await filtered.ExecuteAsync(ctx, default));
+        var text = ctx.GetVariable<string>("Report")!;
+        Assert.DoesNotContain("самотестирование=", text);
+        Assert.DoesNotContain("Voltage=", text);
+        Assert.Contains("Later=true=20", text);
+        Assert.Contains("test_result=true=0", text);
+        var other = await Build(ctx, null);
+        Assert.Contains("самотестирование=false=0", other);
+        Assert.Contains("Voltage=true=10", other);
+    }
+
+    [Fact]
+    public void LastRtlReportShowsTypedWireDataAndRedactsTheSessionInsideValues()
+    {
+        const string session = "abc<123>";
+        var rtl = new RtlTestReport("", 316, "CPU", null, "АПК", new DateTime(2026, 12, 11),
+            true, false, false, [new("LED", false, "1000"), new("Диагностика", true, session)]);
+        var snapshot = TestBuilder.Services.ReportPayloadSnapshot.Create($"session=true={session}\r\n", rtl, session);
+        var json = System.Text.Json.Nodes.JsonNode.Parse(snapshot.Json!)!;
+        Assert.DoesNotContain(session, snapshot.Text);
+        Assert.Equal("<скрыто>", json["sessId"]!.GetValue<string>());
+        Assert.False(json["result"]!["isSuccess"]!.GetValue<bool>());
+        var rows = json["result"]!["subTests"]!.AsArray();
+        Assert.Equal("1000", rows[0]!["additionalInfo"]!.GetValue<string>());
+        Assert.Equal("<скрыто>", rows[1]!["additionalInfo"]!.GetValue<string>());
+    }
+
     private static TestContext Context()
     {
         var context = new TestContext(new RegisterState());

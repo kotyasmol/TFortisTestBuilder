@@ -48,16 +48,22 @@ internal static class ReportSourceCatalog
         var dataTestAddresses = new HashSet<string>(StringComparer.Ordinal);
         var hasSelftest = false;
 
-        void Visit(GraphWorkspaceViewModel graph, IReadOnlyList<byte> slaves, string graphPath)
+        NodeViewModel? producer = null;
+        void Visit(GraphWorkspaceViewModel graph, IReadOnlyList<byte> slaves, string graphPath, ReportLocation? outerEditor = null, bool cleanup = false)
         {
             if (!path.Add(graph)) return;
             foreach (var node in graph.Nodes)
             {
                 if (preview != null && node is SubtestNodeViewModel { IsEnabled: false }) continue;
+                producer = node;
+                var location = outerEditor ?? new ReportLocation(graph, node, $"{graphPath} / {node.DisplayTitle}");
+                if (preview != null) preview.Locations[node] = location;
                 switch (node)
                 {
                     case SubtestNodeViewModel subtest:
-                        AddEntry(subtest.Name, $"Итог подтеста · {graphPath}");
+                        var instruction = subtest.BodyGraph.Nodes.OfType<OperatorActionNodeViewModel>().FirstOrDefault()?.Message;
+                        var detail = string.IsNullOrWhiteSpace(subtest.Description) ? instruction : subtest.Description;
+                        AddEntry(subtest.Name, $"Итог подтеста · {graphPath}" + (string.IsNullOrWhiteSpace(detail) ? "" : $" · {detail}"));
                         break;
                     case CheckRegisterRangeNodeViewModel register:
                         AddEntry(register.ReportName, $"{graphPath} · регистр {register.Address}, допуск {register.Min}…{register.Max}");
@@ -75,10 +81,14 @@ internal static class ReportSourceCatalog
                     case CheckLedColorNodeViewModel led:
                         AddEntry("Цвет " + led.OutputPrefix, graphPath);
                         AddStatus(led.OutputPrefix + ".Passed");
-                        variables.Add(led.OutputPrefix + ".Values");
+                        AddVariable(led.OutputPrefix + ".Values");
                         break;
                     case WaitVariableUntilNodeViewModel wait:
-                        hasSelftest |= string.Equals(wait.PollAction, "SelftestSnapshot", StringComparison.OrdinalIgnoreCase);
+                        if (string.Equals(wait.PollAction, "SelftestSnapshot", StringComparison.OrdinalIgnoreCase))
+                        {
+                            hasSelftest = true;
+                            preview?.SelftestOwners.Add(node);
+                        }
                         AddEntry(wait.ReportName, $"Ожидание значения · {graphPath}");
                         Capture(wait.ResultVariableName, slaves);
                         break;
@@ -89,18 +99,24 @@ internal static class ReportSourceCatalog
                         preview?.Senders.Add(send);
                         break;
                     case BuildTestReportNodeViewModel build:
+                        if (cleanup) preview?.CleanupBuilders.Add(build);
                         preview?.Builders.Add(($"{graphPath} / {build.DisplayTitle}", build));
                         reportOutputs.Add(string.IsNullOrWhiteSpace(build.ReportVariableName)
                             ? "TestReportText" : build.ReportVariableName.Trim());
                         break;
                     case SelfTestCheckNodeViewModel { IsReadingField: false }:
                         hasSelftest = true;
+                        preview?.SelftestOwners.Add(node);
                         break;
                     case ReadHttpVariableNodeViewModel read:
-                        variables.Add(read.OutputVariableName);
+                        AddVariable(read.OutputVariableName);
                         if (read.ResponseType == HttpResponseValueType.Boolean)
                             statuses.Add(read.OutputVariableName);
                         break;
+                    case ParseResponseNodeViewModel parse: AddVariable(parse.OutputVariableName); break;
+                    case SerialConsoleNodeViewModel console: AddVariable(console.OutputVariableName); break;
+                    case GetSerialNumberFromServerNodeViewModel serial: AddVariable(serial.OutputVariableName); break;
+                    case OperatorActionNodeViewModel action: AddVariable(action.InputVariable); break;
                     case PrintLabelNodeViewModel:
                         AddEntry("Печать этикеток", graphPath);
                         AddStatus("PrintLabel.Success");
@@ -112,10 +128,10 @@ internal static class ReportSourceCatalog
 
                 if (node is ForEachSlaveNodeViewModel { RepeatOnSameSlave: false } loop)
                 {
-                    Visit(loop.BodyGraph, loop.DeviceIds, $"{graphPath} / {loop.DisplayTitle}");
+                    Visit(loop.BodyGraph, loop.DeviceIds, $"{graphPath} / {loop.DisplayTitle}", loop is RegisterLoopNodeViewModel ? location : outerEditor, cleanup);
                 }
                 else if (node is ICompositeNodeViewModel composite)
-                    Visit(composite.BodyGraph, slaves, $"{graphPath} / {node.DisplayTitle}");
+                    Visit(composite.BodyGraph, slaves, $"{graphPath} / {node.DisplayTitle}", outerEditor, cleanup || node is SubtestNodeViewModel { RunOnFailure: true });
             }
             path.Remove(graph);
         }
@@ -125,7 +141,10 @@ internal static class ReportSourceCatalog
             if (string.IsNullOrWhiteSpace(name)) return;
             name = name.Trim();
             entries.Add(name);
-            preview?.Entries.Add(new TestReportEntry(name, true, detail));
+            if (preview == null) return;
+            var entry = new TestReportEntry(name, true, detail);
+            preview.Entries.Add(entry);
+            if (producer != null) preview.EntryOwners[entry] = producer;
         }
 
         void Capture(string prefix, IReadOnlyList<byte> slaves)
@@ -143,13 +162,22 @@ internal static class ReportSourceCatalog
 
         void AddMeasurement(string prefix)
         {
-            variables.Add(prefix + ".Value");
+            AddVariable(prefix + ".Value");
             AddStatus(prefix + ".Passed");
+        }
+
+        void AddVariable(string key)
+        {
+            if (string.IsNullOrWhiteSpace(key)) return;
+            variables.Add(key);
+            if (preview == null || producer == null) return;
+            if (!preview.VariableOwners.TryGetValue(key, out var owners)) preview.VariableOwners[key] = owners = [];
+            if (!owners.Contains(producer)) owners.Add(producer);
         }
 
         void AddStatus(string key)
         {
-            variables.Add(key);
+            AddVariable(key);
             statuses.Add(key);
         }
 
@@ -168,13 +196,14 @@ internal static class ReportSourceCatalog
                 AddEntry("Передача данных " + ports[i].Name, graphPath);
                 var port = prefix + ".Port" + i.ToString(CultureInfo.InvariantCulture);
                 AddStatus(port + ".Passed");
-                variables.Add(port + ".ActualTxMbps");
-                variables.Add(port + ".ActualRxMbps");
-                variables.Add(port + ".LossPercent");
+                AddVariable(port + ".ActualTxMbps");
+                AddVariable(port + ".ActualRxMbps");
+                AddVariable(port + ".LossPercent");
             }
         }
 
         Visit(root, Array.Empty<byte>(), root.Title);
+        producer = null;
         if (hasSelftest)
         {
             const string selftest = "При наличии на тестовой странице";
