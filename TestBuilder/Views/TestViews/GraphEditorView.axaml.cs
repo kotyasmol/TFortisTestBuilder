@@ -46,6 +46,7 @@ public partial class GraphEditorView : UserControl, IDisposable
         InitializeComponent();
 
         Editor.AddHandler(DragDrop.DropEvent, OnDropNode);
+        Editor.AddHandler(ItemContainer.DragDeltaEvent, OnNodeDragDelta, handledEventsToo: true);
         Editor.LayoutUpdated += OnEditorLayoutUpdated;
         Editor.TemplateApplied += OnEditorTemplateApplied;
 
@@ -214,8 +215,11 @@ public partial class GraphEditorView : UserControl, IDisposable
 
         _visibilitySubscription.Dispose();
         _dataContextSubscription.Dispose();
+        _lastNodeBounds = [];
+        _lastConnectionAnchors = [];
         DetachViewModel();
         Editor.RemoveHandler(DragDrop.DropEvent, OnDropNode);
+        Editor.RemoveHandler(ItemContainer.DragDeltaEvent, OnNodeDragDelta);
         Editor.LayoutUpdated -= OnEditorLayoutUpdated;
         Editor.TemplateApplied -= OnEditorTemplateApplied;
         RemoveHandler(KeyDownEvent, OnKeyDown);
@@ -500,6 +504,7 @@ public partial class GraphEditorView : UserControl, IDisposable
 
     private void OnEditorLayoutUpdated(object? sender, EventArgs e)
     {
+        QueueConnectionRoutes();
         if (_isDisposed || !_fitPending || _fitScheduled)
             return;
 
@@ -512,6 +517,8 @@ public partial class GraphEditorView : UserControl, IDisposable
             FitAfterLayout();
         }, DispatcherPriority.Loaded);
     }
+
+    private void OnNodeDragDelta(object? sender, RoutedEventArgs e) => QueueConnectionRoutes();
 
     private void FitAfterLayout()
     {

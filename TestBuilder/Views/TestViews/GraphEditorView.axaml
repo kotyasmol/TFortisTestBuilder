@@ -2010,11 +2010,14 @@
 
         <nodify:NodifyEditor.ConnectionTemplate>
           <DataTemplate x:DataType="nodifyvm:ConnectionViewModel">
-            <nodify:CircuitConnection Source="{Binding Source.Anchor}"
+            <testviews:RoutedGraphConnection Source="{Binding Source.Anchor}"
                                       Target="{Binding Target.Anchor}"
                                       Stroke="{Binding StrokeBrush}"
+                                      Fill="{Binding StrokeBrush}"
                                       StrokeThickness="{Binding StrokeThickness}"
-                                      ArrowSize="16,10"
+                                      ArrowSize="18,12"
+                                      StrokeLineCap="Round"
+                                      StrokeJoin="Round"
                                       OutlineBrush="{Binding OutlineBrush}"
                                       OutlineThickness="{Binding OutlineThickness}"
                                       ToolTip.Tip="{Binding RecoveryDescription}"
