@@ -133,13 +133,9 @@
             <TextBlock Text="Внутри есть ноды для обновления" TextWrapping="Wrap" Foreground="#422006"
                        FontWeight="SemiBold" FontSize="{StaticResource FontCaption}" />
           </Border>
-        <TextBlock Text="{Binding DisplayTitle}"
-                   MaxWidth="320"
-                   TextWrapping="Wrap"
-                   LineHeight="17"
-                   FontWeight="SemiBold"
-                   Foreground="{Binding NodeHeaderTextBrush}"
-                   VerticalAlignment="Center" />
+          <TextBlock Text="{Binding DisplayTitle}" MaxWidth="320" TextWrapping="Wrap" LineHeight="17"
+                     FontWeight="SemiBold" Foreground="{Binding NodeHeaderTextBrush}" VerticalAlignment="Center" />
+          <TextBlock Classes="nodeTypeCaption" Foreground="{Binding NodeHeaderTextBrush}" />
         </StackPanel>
       </DockPanel>
     </DataTemplate>
@@ -147,6 +143,13 @@
   </UserControl.Resources>
 
   <UserControl.Styles>
+    <Style Selector="TextBlock.nodeTypeCaption" x:DataType="nodifyvm:NodeViewModel">
+      <Setter Property="Text" Value="{Binding HeaderTypeCaption}" />
+      <Setter Property="IsVisible" Value="{Binding HeaderTypeCaption, Converter={x:Static avaloniaConverters:StringConverters.IsNotNullOrEmpty}}" />
+      <Setter Property="FontSize" Value="{StaticResource FontCaption}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="MaxWidth" Value="320" />
+    </Style>
     <Style Selector="CheckBox.profileOpenToggle" x:DataType="nodifyvm:NodeViewModel">
       <Setter Property="Content" Value="При первом запуске" />
       <Setter Property="ContentTemplate">
@@ -486,6 +489,7 @@
                         <TextBlock Text="Требуется обновление" FontWeight="Bold" Foreground="{Binding MigrationHeaderTextBrush}" />
                         <TextBlock Text="{Binding DisplayTitle}" TextWrapping="Wrap" MaxWidth="320"
                                    Foreground="{Binding MigrationHeaderTextBrush}" />
+                        <TextBlock Classes="nodeTypeCaption" Foreground="{Binding MigrationHeaderTextBrush}" />
                       </StackPanel>
                     </DataTemplate>
                   </nodify:Node.HeaderTemplate>

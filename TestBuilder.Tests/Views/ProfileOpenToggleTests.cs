@@ -38,6 +38,10 @@ public class ProfileOpenToggleTests
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(), label => label.Text == "Имя графа");
+                var typeCaption = view.GetVisualDescendants().OfType<TextBlock>()
+                    .Single(label => label.DataContext == sub && label.Classes.Contains("nodeTypeCaption"));
+                Assert.True(typeCaption.IsEffectivelyVisible);
+                Assert.Equal("Подтест", typeCaption.Text);
                 var settings = view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "NodeOptionsTrigger" && b.DataContext == sub);
                 var flyout = Assert.IsType<Flyout>(settings.Flyout);
                 flyout.ShowAt(settings);
@@ -50,6 +54,7 @@ public class ProfileOpenToggleTests
                 input.Text = "Проверка нагрузки";
                 Dispatcher.UIThread.RunJobs();
                 Assert.Equal("Проверка нагрузки", sub.DisplayTitle);
+                Assert.Equal("Подтест", typeCaption.Text);
                 Assert.Equal("Этап 1", StationDashboardViewModel.DisplayName(sub));
                 vm.UndoCommand.Execute(null);
                 Assert.Equal(original, GraphSerializer.Serialize(vm, "Проверка"));
@@ -58,6 +63,7 @@ public class ProfileOpenToggleTests
                 GraphSerializer.Deserialize(GraphSerializer.Serialize(vm, "Проверка"), vm);
                 var restored = Assert.Single(vm.Nodes.OfType<SubtestNodeViewModel>());
                 Assert.Equal("Проверка нагрузки", restored.EditorName);
+                Assert.Equal("Подтест", restored.HeaderTypeCaption);
                 Assert.Equal(legacyCaption.Length == 0 ? "Проверка нагрузки" : "Нагрузка", restored.Name);
                 Assert.Equal("Этап 1", restored.OperatorName);
             }
@@ -118,6 +124,10 @@ public class ProfileOpenToggleTests
                 Assert.Equal("Ожидание питания", prep.CustomName);
                 Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(),
                     t => t.Text == "Ожидание питания" && t.DataContext == prep);
+                var typeCaption = view.GetVisualDescendants().OfType<TextBlock>()
+                    .Single(t => t.Classes.Contains("nodeTypeCaption") && t.DataContext == prep);
+                Assert.True(typeCaption.IsEffectivelyVisible);
+                Assert.Equal("Задержка", typeCaption.Text);
                 vm.UndoCommand.Execute(null);
                 Assert.Empty(input.Text!);
                 vm.RedoCommand.Execute(null);
@@ -125,6 +135,7 @@ public class ProfileOpenToggleTests
                 input.Text = "";
                 Layout();
                 Assert.Equal("Задержка", prep.DisplayTitle);
+                Assert.False(typeCaption.IsEffectivelyVisible);
                 var operatorInput = panel.GetLogicalDescendants().OfType<TextBox>()
                     .Single(t => t.Name == "OperatorNodeNameInput");
                 Assert.True(operatorInput.IsEffectivelyVisible);

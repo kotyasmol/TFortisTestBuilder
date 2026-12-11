@@ -61,7 +61,7 @@ namespace TestBuilder.ViewModels.NodifyVM
              TestBuilder.ViewModels.StepVM.LabelNodeViewModel);
         [ObservableProperty] private string boardElements = "";
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(DisplayTitle))]
+        [NotifyPropertyChangedFor(nameof(DisplayTitle), nameof(HeaderTypeCaption))]
         [NotifyPropertyChangedFor(nameof(EditorName))]
         private string customName = string.Empty;
         public virtual string EditorName
@@ -73,10 +73,19 @@ namespace TestBuilder.ViewModels.NodifyVM
         public bool CanSetOperatorName => this is not
             (StartNodeViewModel or EndNodeViewModel or BodyStartNodeViewModel or BodyEndNodeViewModel or LabelNodeViewModel);
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(DisplayTitle))]
+        [NotifyPropertyChangedFor(nameof(DisplayTitle), nameof(HeaderTypeCaption))]
         private string title = string.Empty;
         public string DisplayTitle => string.IsNullOrWhiteSpace(CustomName)
             ? TestBuilder.Presentation.RussianUiText.Display(Title) : CustomName.Trim();
+        protected virtual string NodeTypeTitle => Title;
+        public string? HeaderTypeCaption
+        {
+            get
+            {
+                var type = TestBuilder.Presentation.RussianUiText.Display(NodeTypeTitle);
+                return string.Equals(DisplayTitle.Trim(), type, StringComparison.OrdinalIgnoreCase) ? null : type;
+            }
+        }
         [ObservableProperty] private Point location;
         [ObservableProperty] private bool isSelected;
         [ObservableProperty]

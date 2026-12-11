@@ -705,7 +705,7 @@ public class GraphEditorViewTests
             using var bus = new ModbusService();
             using var vm = new TestViewModel(bus, new SlaveManager(bus)) { IsOperatorView = false };
             GraphSerializer.Deserialize("""
-                {"nodes":[{"id":"old","type":"Get UPS Voltage","baseUrl":"http://192.168.10.77",
+                {"nodes":[{"id":"old","type":"Get UPS Voltage","customName":"Питание от АКБ","baseUrl":"http://192.168.10.77",
                 "outputVariableName":"Dut.battery","timeoutMs":720}]}
                 """, vm);
             using var view = new GraphEditorView { DataContext = vm };
@@ -715,6 +715,10 @@ public class GraphEditorViewTests
                 window.Show(); Layout(window);
                 var legacy = Assert.IsType<LegacyNodeViewModel>(Assert.Single(vm.Nodes));
                 var card = view.GetVisualDescendants().OfType<Node>().Single(n => ReferenceEquals(n.DataContext, legacy));
+                Assert.Contains(card.GetVisualDescendants().OfType<TextBlock>(), text =>
+                    text.IsEffectivelyVisible && text.Text == "Питание от АКБ");
+                Assert.Contains(card.GetVisualDescendants().OfType<TextBlock>(), text =>
+                    text.IsEffectivelyVisible && text.Classes.Contains("nodeTypeCaption") && text.Text == legacy.HeaderTypeCaption);
                 Assert.Contains(card.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Требуется обновление");
                 Assert.Contains(card.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == legacy.Changes);
                 Assert.Equal(Color.Parse("#F59E0B"), ((ISolidColorBrush)card.HeaderBrush!).Color);

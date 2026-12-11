@@ -8,9 +8,12 @@ namespace TestBuilder.ViewModels.StepVM
 {
     public partial class SubtestNodeViewModel : CompositeNodeViewModel
     {
+        private const string SubtestTitle = "Подтест";
+        protected override string NodeTypeTitle => SubtestTitle;
+
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(EditorName))]
-        private string name = "Подтест";
+        private string name = SubtestTitle;
 
         // Keep editing the same property when a legacy caption is cleared and retyped.
         private bool _editingCustomName;
@@ -87,7 +90,7 @@ namespace TestBuilder.ViewModels.StepVM
 
         partial void OnNameChanged(string value)
         {
-            var title = string.IsNullOrWhiteSpace(value) ? "Подтест" : value;
+            var title = string.IsNullOrWhiteSpace(value) ? SubtestTitle : value;
             Title = title;
             BodyGraph.Title = title;
         }

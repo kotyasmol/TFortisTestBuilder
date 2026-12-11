@@ -36,6 +36,28 @@ public class CustomNodeNameTests
     }
 
     [Fact]
+    public void HeaderKeepsLocalizedNodeTypeOnlyWhenTheVisibleNameDiffers()
+    {
+        var console = new SerialConsoleNodeViewModel();
+        var type = console.DisplayTitle;
+        Assert.Equal("Консоль платы", type);
+        Assert.Null(console.HeaderTypeCaption);
+        console.EditorName = "Включить SYS_LED";
+        Assert.Equal(type, console.HeaderTypeCaption);
+        console.EditorName = "  консоль платы  ";
+        Assert.Null(console.HeaderTypeCaption);
+        console.EditorName = "";
+        Assert.Null(console.HeaderTypeCaption);
+
+        var subtest = new SubtestNodeViewModel();
+        Assert.Null(subtest.HeaderTypeCaption);
+        subtest.EditorName = "Проверка питания";
+        Assert.Equal("Подтест", subtest.HeaderTypeCaption);
+        subtest.EditorName = "";
+        Assert.Null(subtest.HeaderTypeCaption);
+    }
+
+    [Fact]
     public void LegacySharedNameIsRetained_AndClearingOperatorNameSurvivesSave()
     {
         using var bus = new ModbusService();
@@ -46,6 +68,7 @@ public class CustomNodeNameTests
         GraphSerializer.Deserialize(legacy, vm);
         var node = Assert.IsType<DelayNodeViewModel>(Assert.Single(vm.Nodes));
         Assert.Equal("Ожидание питания", node.DisplayTitle);
+        Assert.Equal("Задержка", node.HeaderTypeCaption);
         Assert.Equal("Ожидание питания", StationDashboardViewModel.DisplayName(node));
         node.CustomName = "Таймер";
         Assert.Equal("Ожидание питания", StationDashboardViewModel.DisplayName(node));
